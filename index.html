@@ -1,0 +1,1742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FCE8EC">
+<title>Glass Apple · Butter Slime</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #FCE8EC; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; overscroll-behavior: none; touch-action: none;
+  }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  #hint {
+    position: fixed; left: 0; right: 0; bottom: calc(8vh + env(safe-area-inset-bottom));
+    text-align: center; color: #8a5a64; font-size: 15px; letter-spacing: .02em;
+    opacity: .85; transition: opacity .5s ease; pointer-events: none;
+  }
+  #hint.hide { opacity: 0; }
+  #ui {
+    position: fixed; z-index: 5; display: flex; gap: 8px;
+    top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right));
+  }
+  #ui button {
+    width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%;
+    display: grid; place-items: center; cursor: pointer; touch-action: manipulation;
+    color: #7a4b55; background: rgba(255,255,255,.55);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    box-shadow: 0 1px 4px rgba(122,75,85,.14);
+  }
+  #ui button[hidden] { display: none; }
+  #ui button svg { width: 24px; height: 24px; pointer-events: none; }
+  #ui button.off { opacity: .55; }
+  #ui button:focus-visible { outline: 2px solid #7a4b55; outline-offset: 2px; }
+  /* 아이폰 햅틱용 숨긴 스위치 */
+  .haptic { position: fixed; left: -200px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  #fps { position: fixed; left: 8px; top: 8px; font: 12px ui-monospace, monospace; color: #7a4b55; pointer-events: none; }
+  /* WebGL을 못 쓸 때의 2D 대체 화면 */
+  #fallback {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; color: #7a4b55; font-size: 16px; background: #FCE8EC; z-index: 10;
+  }
+  #fallback[hidden] { display: none; }
+  #fallback svg { width: min(70vw, 70vh); height: auto; transform-origin: 50% 85%; }
+  #fallback svg.boing { animation: boing .6s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes boing { 0% { transform: scale(1,1); } 25% { transform: scale(1.12,.86); } 55% { transform: scale(.95,1.06); } 100% { transform: scale(1,1); } }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script>
+  // 3D를 띄우지 못했을 때 보여줄 2D 대체 화면 (일반 스크립트라 모듈이 실패해도 동작)
+  window.__started = false;
+  window.showFallback = function () {
+    var fb = document.getElementById('fallback');
+    if (!fb || !fb.hidden) return;
+    fb.hidden = false;
+    var c = document.getElementById('c'); if (c) c.style.display = 'none';
+    var ui = document.getElementById('ui'); if (ui) ui.style.display = 'none';
+    var hint = document.getElementById('hint'); if (hint) hint.style.display = 'none';
+    var svg = fb.querySelector('svg');
+    fb.addEventListener('pointerdown', function () {
+      svg.classList.remove('boing'); void svg.getBoundingClientRect(); svg.classList.add('boing');
+    });
+  };
+  // three.js를 10초 안에 불러오지 못하면 대체 화면
+  setTimeout(function () { if (!window.__started) window.showFallback(); }, 10000);
+</script>
+</head>
+<body>
+<canvas id="c" aria-label="Glass apple toy"></canvas>
+<div id="hint">Tap to break the glass</div>
+<div id="ui">
+  <button id="btnReset" type="button" aria-label="Reset" hidden></button>
+  <button id="btnVibe" type="button" aria-label="Vibration"></button>
+  <button id="btnSound" type="button" aria-label="Sound"></button>
+</div>
+<input class="haptic" type="checkbox" switch id="hapt" tabindex="-1" aria-hidden="true">
+<label class="haptic" for="hapt" id="haptLabel" aria-hidden="true"></label>
+<div id="fallback" hidden>
+  <svg viewBox="0 0 200 200" aria-hidden="true">
+    <defs>
+      <radialGradient id="ag" cx="38%" cy="32%" r="75%">
+        <stop offset="0" stop-color="#A8E063"/><stop offset=".55" stop-color="#5AA02C"/><stop offset="1" stop-color="#2F5F15"/>
+      </radialGradient>
+    </defs>
+    <path d="M100 58 C72 40 28 52 30 100 C32 150 70 182 100 168 C130 182 168 150 170 100 C172 52 128 40 100 58 Z" fill="url(#ag)"/>
+    <path d="M100 60 C100 46 104 36 112 28" stroke="#5B3A1E" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path d="M106 46 C120 26 146 26 154 34 C142 48 122 52 106 46 Z" fill="#4CAF50"/>
+    <ellipse cx="74" cy="84" rx="12" ry="20" fill="#fff" opacity=".25" transform="rotate(-25 74 84)"/>
+  </svg>
+  <p>This device can't show 3D.</p>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+window.__started = true;
+// 느린 네트워크로 대체 화면이 먼저 떴다면 되돌린다
+document.getElementById('fallback').hidden = true;
+for (const id of ['c', 'ui', 'hint']) document.getElementById(id).style.display = '';
+
+// =====================================================================
+// 공통 도구
+// =====================================================================
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+const easeInOut = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+function mulberry(seed) {            // 재현 가능한 난수
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0; let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const hasVibrate = typeof navigator.vibrate === 'function';
+const DEBUG_FPS = /[?&]fps\b/.test(location.search);
+
+// =====================================================================
+// 설정 저장 (localStorage는 막혀 있을 수 있으니 try/catch)
+// =====================================================================
+const SETTINGS_KEY = 'glassApple.settings.v1';
+const settings = { sound: true, vibe: true };
+try {
+  const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+  if (s && typeof s.sound === 'boolean') settings.sound = s.sound;
+  if (s && typeof s.vibe === 'boolean') settings.vibe = s.vibe;
+} catch (e) { /* 저장소 사용 불가: 기본값 사용 */ }
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* 무시 */ }
+}
+
+// =====================================================================
+// 진동 / 햅틱
+// =====================================================================
+let lastVib = 0, lastHaptic = 0, pageHidden = false;
+const haptLabel = document.getElementById('haptLabel');
+// 안드로이드: navigator.vibrate, 50ms 안에 겹치지 않게.
+// 반복 틱은 겹치면 건너뛰고, 한 번뿐인 사건(important)은 50ms가 지난 뒤로 미뤄서 낸다.
+let vibPending = 0;
+function vib(pattern, important = false) {
+  if (!settings.vibe || !hasVibrate || pageHidden) return;
+  const now = performance.now(), wait = 50 - (now - lastVib);
+  if (wait > 0) {
+    if (important) { clearTimeout(vibPending); vibPending = setTimeout(() => vib(pattern, false), wait + 1); }
+    return;
+  }
+  lastVib = now;
+  try { navigator.vibrate(pattern); } catch (e) { /* 지원 안 함 */ }
+}
+// 아이폰: 숨긴 switch 체크박스의 label을 눌러 '톡' 1회 (깨질 때·누를 때·놓을 때만)
+function haptic() {
+  if (!settings.vibe || hasVibrate || !isIOS || pageHidden) return;
+  const now = performance.now();
+  if (now - lastHaptic < 100) return;
+  lastHaptic = now;
+  try { haptLabel.click(); } catch (e) { /* 동작 안 하는 iOS: 조용히 넘어감 */ }
+}
+
+// =====================================================================
+// 소리: Web Audio 합성 대체음 (+ sounds/ 파일이 있으면 파일 우선)
+// =====================================================================
+const SR = 44100;
+class Biquad {                        // RBJ 쿡북 필터 (샘플 단위)
+  constructor(type, f, q) { this.type = type; this.q = q; this.x1 = this.x2 = this.y1 = this.y2 = 0; this.set(f); }
+  set(f) {
+    f = clamp(f, 20, SR * 0.45);
+    const w = 2 * Math.PI * f / SR, cs = Math.cos(w), al = Math.sin(w) / (2 * this.q);
+    let b0, b1, b2;
+    if (this.type === 'lp') { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = b0; }
+    else if (this.type === 'hp') { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = b0; }
+    else { b0 = al; b1 = 0; b2 = -al; }
+    const a0 = 1 + al;
+    this.b0 = b0 / a0; this.b1 = b1 / a0; this.b2 = b2 / a0; this.a1 = -2 * cs / a0; this.a2 = (1 - al) / a0;
+  }
+  run(x) {
+    const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+    this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y; return y;
+  }
+}
+const envAt = (t, a, tau) => t < a ? t / a : Math.exp(-(t - a) / tau);
+// 사인파 (f0→f1 지수 글라이드, 지수 감쇠)
+function tone(o, t0, f0, f1, dur, amp, a = 0.002) {
+  const s0 = Math.floor(t0 * SR), n = Math.min(o.length - s0, Math.floor(dur * SR));
+  if (n <= 0) return;
+  const tau = dur / 4.5, lr = Math.log(f1 / f0); let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR; ph += 2 * Math.PI * f0 * Math.exp(lr * t / dur) / SR;
+    o[s0 + i] += Math.sin(ph) * amp * envAt(t, a, tau);
+  }
+}
+// 걸러낸 잡음 (f는 숫자 또는 시간 함수)
+function noise(o, t0, dur, amp, p) {
+  const s0 = Math.floor(t0 * SR), n = Math.min(o.length - s0, Math.floor(dur * SR));
+  if (n <= 0) return;
+  const fFn = typeof p.f === 'function' ? p.f : null;
+  const bq = new Biquad(p.type, fFn ? fFn(0) : p.f, p.q || 0.7);
+  const a = p.a ?? 0.001, tau = p.tau ?? dur / 4;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    if (fFn && (i & 31) === 0) bq.set(fFn(t));
+    o[s0 + i] += bq.run(p.rnd() * 2 - 1) * amp * envAt(t, a, tau);
+  }
+}
+function finish(o, peak, fades = true) {
+  let m = 0; for (let i = 0; i < o.length; i++) m = Math.max(m, Math.abs(o[i]));
+  const g = m > 0 ? peak / m : 1;
+  for (let i = 0; i < o.length; i++) o[i] *= g;
+  if (fades) {
+    const fi = 48, fo = Math.min(441, o.length >> 2);
+    for (let i = 0; i < fi; i++) o[i] *= i / fi;
+    for (let i = 0; i < fo; i++) o[o.length - 1 - i] *= i / fo;
+  }
+  return o;
+}
+const len = s => new Float32Array(Math.floor(s * SR));
+// 물방울 같은 촉촉한 '뽀록' (위로 올라가는 짧은 사인)
+function bubble(o, t, f0, dur, amp) { tone(o, t, f0, f0 * 2.2, dur, amp, 0.001); }
+
+const SYNTH = {
+  // 유리 깨짐: 고음 잡음 + 짧은 사인파 여러 개
+  glass_break(r) {
+    const o = len(1.25);
+    noise(o, 0, 0.16, 1.0, { type: 'hp', f: 2200, q: 0.7, a: 0.0005, tau: 0.02, rnd: r });
+    noise(o, 0.004, 0.75, 0.32, { type: 'bp', f: t => 7200 - 3200 * Math.min(1, t * 2), q: 0.9, a: 0.002, tau: 0.14, rnd: r });
+    tone(o, 0, 170, 95, 0.09, 0.4, 0.001);
+    for (let k = 0; k < 54; k++) {
+      const t = Math.pow(r(), 1.7) * 0.75, f = 2200 + r() * 7800;
+      const amp = (0.1 + r() * 0.3) * Math.exp(-t * 2.2);
+      tone(o, t, f, f * (0.97 + r() * 0.05), 0.03 + r() * 0.2, amp, 0.0004);
+      if (r() < 0.5) noise(o, t, 0.012, amp * 0.9, { type: 'hp', f: 4500, q: 0.7, a: 0.0002, tau: 0.0016, rnd: r });
+    }
+    for (let k = 0; k < 5; k++) { const f = 2500 + r() * 3500; tone(o, 0.003, f, f, 0.9 + r() * 0.3, 0.05, 0.001); }
+    return finish(o, 0.95);
+  },
+  // 조각이 바닥에 닿는 작은 '찰캉'
+  glass_tink(r) {
+    const o = len(0.34);
+    for (let k = 0; k < 3; k++) { const f = 3200 + r() * 5200; tone(o, r() * 0.012, f, f * 1.002, 0.06 + r() * 0.2, 0.5 / (k + 1), 0.0004); }
+    noise(o, 0, 0.01, 0.4, { type: 'hp', f: 5000, q: 0.7, a: 0.0002, tau: 0.0012, rnd: r });
+    return finish(o, 0.8);
+  },
+  // 다시 하기의 맑은 '팅' (종소리 배음)
+  glass_ting(r) {
+    const o = len(1.6), base = 2093;
+    [[1, 1, 1.5], [2.76, 0.42, 0.9], [5.4, 0.2, 0.5], [8.93, 0.08, 0.3]].forEach(([m, a, d]) => tone(o, 0, base * m, base * m, d, a, 0.003));
+    tone(o, 0, base * 1.004, base * 1.004, 1.4, 0.35, 0.003);
+    return finish(o, 0.85);
+  },
+  // 깨지는 순간 짧고 날카로운 '쩍'
+  glass_crack(r) {
+    const o = len(0.12);
+    noise(o, 0, 0.05, 1.0, { type: 'bp', f: 3800 + r() * 800, q: 1.4, a: 0.0003, tau: 0.009, rnd: r });
+    noise(o, 0, 0.006, 0.8, { type: 'hp', f: 6000, q: 0.7, a: 0.0001, tau: 0.0008, rnd: r });
+    tone(o, 0, 1900 + r() * 300, 900, 0.04, 0.45, 0.0003);
+    tone(o, 0, 4200 + r() * 900, 3900, 0.06, 0.2, 0.0003);
+    return finish(o, 0.95);
+  },
+  // 누르는 순간 '쭈': 대역통과 400Hz, 120ms 낮은 눌림음
+  press_in(r) {
+    const o = len(0.14);
+    noise(o, 0, 0.12, 1.0, { type: 'bp', f: t => 400 * (1 - 0.15 * t / 0.12), q: 2.2, a: 0.01, tau: 0.04, rnd: r });
+    tone(o, 0, 150 + r() * 20, 110, 0.1, 0.25, 0.008);
+    return finish(o, 0.85);
+  },
+  // 떼는 순간 '억' (파일 이름 목록용 기본값. 실제로는 누른 시간·깊이로 매번 새로 만든다)
+  press_out(r) { return pressOutData(0.5, r); },
+  // 톡 두드리기
+  tap(r) {
+    const o = len(0.14);
+    tone(o, 0, 950 + r() * 250, 520, 0.06, 0.75, 0.0006);
+    tone(o, 0, 260, 190, 0.05, 0.3, 0.001);
+    noise(o, 0, 0.01, 0.35, { type: 'hp', f: 3000, q: 0.7, a: 0.0002, tau: 0.0015, rnd: r });
+    return finish(o, 0.85);
+  },
+  // 스으윽: 반복되는 핑크 노이즈 (재생할 때 대역통과 필터를 실시간으로 움직인다)
+  stretch_long(r) {
+    const L = 2.5, X = 0.2, n = Math.floor((L + X) * SR), o = new Float32Array(n);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < n; i++) {              // 핑크 노이즈 (Paul Kellet 필터)
+      const w = r() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+      b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+      o[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
+    }
+    const nL = Math.floor(L * SR), nX = Math.floor(X * SR), res = new Float32Array(nL);
+    for (let i = 0; i < nL; i++) res[i] = o[i];
+    for (let i = 0; i < nX; i++) { const a = i / nX; res[i] = o[i] * a + o[nL + i] * (1 - a); }
+    return finish(res, 0.8, false);
+  },
+  // 늘인 뒤 놓기: '뽁'
+  release(r) {
+    const o = len(0.28);
+    tone(o, 0, 240 + r() * 60, 1250 + r() * 300, 0.09, 0.85, 0.001);
+    tone(o, 0, 150, 85, 0.07, 0.35, 0.001);
+    noise(o, 0, 0.03, 0.3, { type: 'lp', f: 2500, q: 0.7, a: 0.0005, tau: 0.006, rnd: r });
+    return finish(o, 0.9);
+  },
+  // 두 손가락 주무르기
+  squeeze(r) {
+    const o = len(0.65), ph = r() * 6;
+    noise(o, 0, 0.65, 0.7, { type: 'lp', f: t => 700 + 500 * Math.pow(Math.sin(t * 18 + ph), 2), q: 1.6, a: 0.03, tau: 0.16, rnd: r });
+    tone(o, 0, 130, 70, 0.3, 0.35, 0.01);
+    for (let k = 0; k < 9; k++) bubble(o, r() * 0.4, 200 + r() * 700, 0.025 + r() * 0.035, 0.12 + r() * 0.13);
+    return finish(o, 0.9);
+  },
+  // 문지르기: 끊김 없이 반복되는 질척한 소리
+  squish_loop(r) {
+    const L = 1.6, X = 0.2, o = len(L + X);
+    noise(o, 0, L + X, 0.35, { type: 'lp', f: t => 650 + 300 * Math.sin(t * 9) + 200 * Math.sin(t * 23), q: 1.2, a: 0, tau: 1e9, rnd: r });
+    for (let t = 0; t < L + X - 0.06; t += 0.03 + r() * 0.035) bubble(o, t, 180 + r() * 620, 0.02 + r() * 0.03, 0.1 + r() * 0.18);
+    const nL = Math.floor(L * SR), nX = Math.floor(X * SR), res = new Float32Array(nL);
+    for (let i = 0; i < nL; i++) res[i] = o[i];
+    for (let i = 0; i < nX; i++) { const a = i / nX; res[i] = o[i] * a + o[nL + i] * (1 - a); } // 이음매 교차 페이드
+    return finish(res, 0.75, false);
+  },
+};
+// '억': 사인 180→90Hz 80ms + 2kHz 대역 잡음 30ms. k(0~1)가 클수록(오래·깊이) 최대 160ms, 70Hz까지 길고 낮아진다
+function pressOutData(k, r) {
+  const dur = 0.08 + 0.08 * k, f0 = 180 - 15 * k, f1 = 90 - 20 * k;
+  const o = len(dur + 0.03);
+  tone(o, 0, f0, f1, dur, 0.9, 0.003);
+  noise(o, 0, 0.03, 0.35, { type: 'bp', f: 2000, q: 1.2, a: 0.001, tau: 0.008, rnd: r });
+  return finish(o, 0.9);
+}
+// 끈적한 잔 딸깍음 (2~4ms 짧은 잡음)
+function clickData(r) {
+  const o = len(0.002 + r() * 0.002);
+  noise(o, 0, o.length / SR, 1, { type: 'bp', f: 1500 + r() * 2000, q: 1.0, a: 0.0002, tau: 0.0008, rnd: r });
+  return finish(o, 0.7);
+}
+// 소리 이름 목록 (파일 이름과 같다)
+const SOUND_SET = { glass_crack: 2, glass_break: 2, glass_tink: 3, glass_ting: 1, press_in: 4, press_out: 4, squish_loop: 1, stretch_long: 3, release: 3, squeeze: 3, tap: 4 };
+const VARIANTS = {};
+for (const [base, n] of Object.entries(SOUND_SET)) {
+  VARIANTS[base] = base === 'squish_loop' ? ['squish_loop'] :
+    Array.from({ length: n }, (_, i) => `${base}_${String(i + 1).padStart(2, '0')}`);
+}
+let synthData = null;                  // { 이름: Float32Array }
+function buildSynth() {
+  if (synthData) return;
+  synthData = {};
+  for (const [base, names] of Object.entries(VARIANTS)) {
+    names.forEach((name, i) => { synthData[name] = SYNTH[base](mulberry(1000 + i * 77 + base.length * 13)); });
+  }
+}
+
+const audio = {
+  ctx: null, master: null, synth: {}, file: {}, voices: [], loop: null, loopIdleSince: 0, stretchV: null, clicks: [], clickAcc: 0,
+  unlock() {                           // 첫 터치 때 켜고, 멈춰 있으면 resume
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try { this.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { return; }
+      this.master = this.ctx.createGain();
+      this.master.gain.value = settings.sound ? 0.75 : 0;  // 전체 음량 75%
+      this.master.connect(this.ctx.destination);
+      buildSynth();
+      for (const [name, data] of Object.entries(synthData)) {
+        const b = this.ctx.createBuffer(1, data.length, SR);
+        b.copyToChannel(data, 0);
+        this.synth[name] = b;
+      }
+      const cr = mulberry(4242);
+      for (let i = 0; i < 6; i++) {
+        const d = clickData(cr), b = this.ctx.createBuffer(1, d.length, SR);
+        b.copyToChannel(d, 0); this.clicks.push(b);
+      }
+      this.loadFiles();
+    }
+    if (this.ctx.state !== 'running' && !pageHidden) this.ctx.resume().catch(() => {});
+  },
+  // sounds/manifest.json에 적힌 파일만 불러온다 (없는 파일 요청으로 콘솔 오류가 나지 않게)
+  loadFiles() {
+    fetch('sounds/manifest.json', { cache: 'no-cache' })
+      .then(r => r.ok ? r.json() : null)
+      .then(m => {
+        if (!m || !Array.isArray(m.files)) return;
+        for (const f of m.files) {
+          const name = String(f).replace(/\.[a-z0-9]+$/i, '');
+          if (!(name in synthData)) continue;
+          fetch('sounds/' + f).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
+            .then(ab => this.ctx.decodeAudioData(ab))
+            .then(buf => { this.file[name] = buf; })
+            .catch(() => console.warn('[sound] using synth fallback for', name));
+        }
+      })
+      .catch(() => { /* 목록 없음: 합성음만 사용 */ });
+  },
+  setEnabled(on) {
+    if (!this.ctx) return;
+    this.master.gain.setTargetAtTime(on ? 0.75 : 0, this.ctx.currentTime, 0.02);
+    if (!on) { this.voices.forEach(v => this.stopVoice(v, 0.03)); this.voices = []; this.stopLoop(); this.stopStretch(); }
+  },
+  prune() { const t = this.ctx.currentTime; this.voices = this.voices.filter(v => !v.done && v.end > t); },
+  stopVoice(v, fade = 0.02) {
+    if (!v || v.done || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    try { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, fade / 3); v.src.stop(t + fade); } catch (e) { /* 이미 멈춤 */ }
+    v.done = true;
+  },
+  count(base) { if (!this.ctx) return 0; this.prune(); return this.voices.filter(v => v.base === base).length; },
+  // 무작위 파일 + playbackRate 0.9~1.1, 동시에 최대 6개
+  play(base, gain = 1) {
+    if (!this.ctx || !settings.sound || pageHidden) return null;
+    const names = VARIANTS[base];
+    const name = names[(Math.random() * names.length) | 0];
+    const buffer = this.file[name] || this.synth[name];
+    if (!buffer) return null;
+    return this.playBuffer(buffer, base, gain, 0.9 + Math.random() * 0.2);
+  },
+  reserved() { return (this.loop ? 1 : 0) + (this.stretchV ? 1 : 0); },   // 계속 나는 소리도 6개 안에 센다
+  playBuffer(buffer, base, gain, rate) {
+    this.prune();
+    const max = 6 - this.reserved();
+    while (this.voices.length >= max) this.stopVoice(this.voices.shift(), 0.015);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain(); g.gain.value = gain;
+    src.connect(g).connect(this.master);
+    src.start();
+    const v = { src, g, base, done: false, end: this.ctx.currentTime + buffer.duration / rate };
+    src.onended = () => { v.done = true; };
+    this.voices.push(v);
+    return v;
+  },
+  // 문지르기 반복음: 목표 음량(0 또는 0.5~1.0)을 매 프레임 넘겨 준다
+  setLoop(target) {
+    if (!this.ctx || !settings.sound || pageHidden) { this.stopLoop(); return; }
+    const t = this.ctx.currentTime;
+    if (target > 0) {
+      this.loopIdleSince = 0;
+      if (!this.loop) {
+        this.prune();
+        while (this.voices.length >= 5) this.stopVoice(this.voices.shift(), 0.015);
+        const buffer = this.file.squish_loop || this.synth.squish_loop;
+        const src = this.ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
+        src.playbackRate.value = 0.9 + Math.random() * 0.2;
+        const g = this.ctx.createGain(); g.gain.value = 0;
+        src.connect(g).connect(this.master); src.start();
+        this.loop = { src, g };
+      }
+      this.loop.g.gain.setTargetAtTime(target, t, 0.04);
+    } else if (this.loop) {
+      this.loop.g.gain.setTargetAtTime(0, t, 0.05);
+      if (!this.loopIdleSince) this.loopIdleSince = performance.now();
+      else if (performance.now() - this.loopIdleSince > 400) this.stopLoop();
+    }
+  },
+  stopLoop() {
+    if (!this.loop) return;
+    try { const t = this.ctx.currentTime; this.loop.g.gain.setTargetAtTime(0, t, 0.02); this.loop.src.stop(t + 0.1); } catch (e) { /* 무시 */ }
+    this.loop = null; this.loopIdleSince = 0;
+  },
+  // '억': 파일(press_out_01~04)이 있으면 파일, 없으면 k에 맞춰 바로 합성
+  pressOut(k, gain) {
+    if (!this.ctx || !settings.sound || pageHidden) return null;
+    const files = VARIANTS.press_out.filter(n => this.file[n]);
+    if (files.length) return this.playBuffer(this.file[files[(Math.random() * files.length) | 0]], 'press_out', gain, 1.1 - 0.2 * k);
+    const d = pressOutData(k, mulberry((Math.random() * 1e9) | 0));
+    const b = this.ctx.createBuffer(1, d.length, SR); b.copyToChannel(d, 0);
+    return this.playBuffer(b, 'press_out', gain, 0.97 + Math.random() * 0.06);
+  },
+  // 스으윽: 늘이는 동안 끊기지 않는 연속음. I(늘인 길이 0~1) → 음량 0.3→1.0, 음 높이 0.85→1.25
+  setStretch(I, moving, speedN, dt) {
+    if (!this.ctx || !settings.sound || pageHidden) { this.stopStretch(); return; }
+    const t = this.ctx.currentTime;
+    if (!this.stretchV) {
+      this.prune();
+      while (this.voices.length >= 5 - (this.loop ? 1 : 0)) this.stopVoice(this.voices.shift(), 0.015);
+      const names = VARIANTS.stretch_long, name = names[(Math.random() * names.length) | 0];
+      const file = this.file[name];
+      const src = this.ctx.createBufferSource(); src.buffer = file || this.synth[name]; src.loop = true;
+      src.playbackRate.value = 0.85 + 0.4 * I;
+      const g = this.ctx.createGain(); g.gain.value = 0;
+      let bp = null;
+      if (file) src.connect(g);
+      else {                                   // 핑크 노이즈 → 대역통과(600→1,400Hz, Q 1.5)
+        bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.5; bp.frequency.value = 600 + 800 * I;
+        src.connect(bp); bp.connect(g);
+      }
+      g.connect(this.master); src.start();
+      this.stretchV = { src, g, bp, file: !!file };
+    }
+    const v = this.stretchV;
+    const vol = (0.3 + 0.7 * I) * (v.file ? 1 : 2.2);       // 2.2: 대역통과로 줄어든 음량 보정
+    v.src.playbackRate.setTargetAtTime(0.85 + 0.4 * I, t, 0.03);
+    if (v.bp) v.bp.frequency.setTargetAtTime(600 + 800 * I, t, 0.03);
+    v.g.gain.setTargetAtTime(moving ? vol : vol * 0.2, t, 0.05);  // 멈추면 0.15초에 걸쳐 작아짐
+    if (!v.file && moving) {                    // 잔 딸깍음: 초당 20~40개, 늘이는 속도에 비례
+      this.clickAcc += dt * (20 + 20 * clamp(speedN, 0, 1));
+      while (this.clickAcc >= 1) {
+        this.clickAcc -= 1;
+        const src = this.ctx.createBufferSource(); src.buffer = this.clicks[(Math.random() * this.clicks.length) | 0];
+        src.playbackRate.value = 0.85 + 0.4 * I;
+        const g = this.ctx.createGain(); g.gain.value = (0.25 + 0.5 * I) * (0.5 + 0.5 * Math.random());
+        src.connect(g).connect(this.master); src.start(t + Math.random() * dt);
+      }
+    }
+  },
+  stopStretch() {
+    if (!this.stretchV) return;
+    try { const t = this.ctx.currentTime; this.stretchV.g.gain.setTargetAtTime(0, t, 0.02); this.stretchV.src.stop(t + 0.1); } catch (e) { /* 무시 */ }
+    this.stretchV = null; this.clickAcc = 0;
+  },
+};
+// 같은 입력값(세기 I: 0~1)으로 소리 음량·진동 길이를 계산 (변형 깊이도 같은 I를 쓴다)
+const gainOf = I => 0.55 + 0.45 * clamp(I, 0, 1);
+const msOf = (ms, I) => Math.max(4, Math.round(ms * (0.6 + 0.4 * clamp(I, 0, 1))));
+
+// =====================================================================
+// 렌더러 (WebGL 확인)
+// =====================================================================
+const canvas = document.getElementById('c');
+let renderer = null;
+try {
+  const test = document.createElement('canvas');
+  if (test.getContext('webgl2')) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 2, powerPreference: 'high-performance' });
+  }
+} catch (e) { renderer = null; }
+if (!renderer) window.showFallback();
+else start();
+
+function start() {
+// =====================================================================
+// 장면 기본
+// =====================================================================
+const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);   // 렌더링 배율 최대 2
+let curDPR = MAX_DPR;
+renderer.setPixelRatio(curDPR);
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.localClippingEnabled = true;
+
+const BG = '#FCE8EC';
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 60);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
+const key = new THREE.DirectionalLight(0xffffff, 1.1);
+key.position.set(-2.5, 4, 3);
+scene.add(key);
+scene.add(new THREE.HemisphereLight(0xfff6f8, 0xf0c4cf, 0.35));
+
+// 배경판: 단색 + 사과 뒤 위쪽의 흰 빛 번짐 (굴절될 무늬). 불투명이라 굴절 패스에 그려진다.
+const BG_DIST = 5;
+const bgCanvas = document.createElement('canvas');
+const bgTex = new THREE.CanvasTexture(bgCanvas);
+bgTex.colorSpace = THREE.SRGBColorSpace;
+const bgMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial({ map: bgTex, toneMapped: false, depthWrite: false, fog: false }));
+bgMesh.renderOrder = -10;
+scene.add(bgMesh);
+function drawBg(w, h) {
+  const s = 384 / Math.max(w, h);
+  bgCanvas.width = Math.max(2, Math.round(w * s)); bgCanvas.height = Math.max(2, Math.round(h * s));
+  const g = bgCanvas.getContext('2d'), W = bgCanvas.width, H = bgCanvas.height;
+  g.fillStyle = BG; g.fillRect(0, 0, W, H);
+  const rad = Math.min(W, H) * 0.3;              // 지름 = 화면 짧은 변의 60%
+  const cx = W / 2, cy = H / 2 - Math.min(W, H) * 0.12;
+  const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+  gr.addColorStop(0, 'rgba(255,255,255,0.35)');
+  gr.addColorStop(0.55, 'rgba(255,255,255,0.2)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  bgTex.needsUpdate = true;
+}
+
+// 바닥 그림자 (투명 원판)
+const shCanvas = document.createElement('canvas'); shCanvas.width = shCanvas.height = 128;
+{
+  const g = shCanvas.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(150,70,90,0.30)'); gr.addColorStop(1, 'rgba(150,70,90,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+}
+const shTex = new THREE.CanvasTexture(shCanvas); shTex.colorSpace = THREE.SRGBColorSpace;
+const FLOOR_Y = -0.81;
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3),  // 아래에서 볼 때는 흐려진다 (frame에서)
+  new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, toneMapped: false }));
+shadow.rotation.x = -Math.PI / 2; shadow.position.y = FLOOR_Y - 0.005;
+scene.add(shadow);
+
+// =====================================================================
+// 사과 모양 (정점 약 2,562개 아이코스피어)
+// =====================================================================
+function appleShape(x0, y0, z0, out) {
+  const rho2 = x0 * x0 + z0 * z0;
+  const s = 1 + 0.07 * y0 - 0.05 * y0 * y0;     // 위가 조금 넓은 실루엣
+  const x = x0 * s, z = z0 * s;
+  let y = y0 * 0.9;
+  if (y0 > 0) y -= 0.19 * Math.exp(-rho2 / 0.05) * y0;   // 꼭지 부분 살짝 오목
+  if (y0 < 0) y += 0.05 * Math.exp(-rho2 / 0.03) * -y0;  // 바닥 가운데 아주 얕은 오목
+  const yb = -0.7, t = y - yb, e = 0.05;                 // 바닥 살짝 납작 (부드러운 꺾임)
+  y = yb + 0.7 * t + 0.3 * Math.sqrt(t * t + e * e) - 0.3 * e;
+  out[0] = x; out[1] = y; out[2] = z;
+  return out;
+}
+let ico = new THREE.IcosahedronGeometry(1, 15);
+ico.deleteAttribute('normal'); ico.deleteAttribute('uv');
+ico = mergeVertices(ico);
+const N = ico.attributes.position.count;
+const IDX = ico.index.array;
+const T = IDX.length / 3;
+const unitDir = new Float32Array(N * 3);
+const rest = new Float32Array(N * 3);
+{
+  const p = ico.attributes.position.array, tmp = [0, 0, 0];
+  for (let i = 0; i < N; i++) {
+    let x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2]; const l = Math.hypot(x, y, z);
+    x /= l; y /= l; z /= l;
+    unitDir[i * 3] = x; unitDir[i * 3 + 1] = y; unitDir[i * 3 + 2] = z;
+    appleShape(x, y, z, tmp);
+    rest[i * 3] = tmp[0]; rest[i * 3 + 1] = tmp[1]; rest[i * 3 + 2] = tmp[2];
+  }
+}
+// 삼각형 이웃 (변 건너편 삼각형)과 정점 이웃
+const triNbr = new Int32Array(T * 3).fill(-1);
+const vAdj = Array.from({ length: N }, () => new Set());
+{
+  const edgeMap = new Map();
+  for (let t = 0; t < T; t++) for (let e = 0; e < 3; e++) {
+    const a = IDX[t * 3 + e], b = IDX[t * 3 + (e + 1) % 3];
+    vAdj[a].add(b); vAdj[b].add(a);
+    const k = a < b ? a * N + b : b * N + a;
+    const o = edgeMap.get(k);
+    if (o === undefined) edgeMap.set(k, t * 3 + e);
+    else { triNbr[t * 3 + e] = (o / 3) | 0; triNbr[o] = t; }
+  }
+}
+const nbrOff = new Int32Array(N + 1);
+for (let i = 0; i < N; i++) nbrOff[i + 1] = nbrOff[i] + vAdj[i].size;
+const nbr = new Int32Array(nbrOff[N]);
+for (let i = 0; i < N; i++) { let k = nbrOff[i]; for (const j of vAdj[i]) nbr[k++] = j; }
+const triDir = new Float32Array(T * 3);
+for (let t = 0; t < T; t++) {
+  let x = 0, y = 0, z = 0;
+  for (let e = 0; e < 3; e++) { const v = IDX[t * 3 + e] * 3; x += unitDir[v]; y += unitDir[v + 1]; z += unitDir[v + 2]; }
+  const l = Math.hypot(x, y, z); triDir[t * 3] = x / l; triDir[t * 3 + 1] = y / l; triDir[t * 3 + 2] = z / l;
+}
+
+// 기본 법선 (원래 모양)
+const restGeo = new THREE.BufferGeometry();
+restGeo.setAttribute('position', new THREE.BufferAttribute(rest.slice(), 3));
+restGeo.setIndex(new THREE.BufferAttribute(IDX, 1));
+restGeo.computeVertexNormals();
+const n0 = restGeo.attributes.normal.array;
+const TOP_Y = appleShape(0, 1, 0, [0, 0, 0])[1];   // 꼭지 오목 바닥 높이
+const topVerts = [];
+for (let i = 0; i < N; i++) if (unitDir[i * 3 + 1] > 0.95) topVerts.push(i);
+
+// =====================================================================
+// 장면 그래프
+// =====================================================================
+const root = new THREE.Group();          // GLASS 상태의 좌우 흔들림
+scene.add(root);
+const slimeGroup = new THREE.Group();    // 숨쉬기·출렁임 크기 변화
+root.add(slimeGroup);
+const glassGroup = new THREE.Group();
+root.add(glassGroup);
+const fragGroup = new THREE.Group();     // 떨어지는 조각 (장면 직속)
+fragGroup.visible = false;
+scene.add(fragGroup);
+
+// ---------- 슬라임 사과 ----------
+const COL_BRIGHT = new THREE.Color('#A8E063'), COL_BASE = new THREE.Color('#5AA02C'), COL_SHADE = new THREE.Color('#2F5F15');
+const slimeGeo = new THREE.BufferGeometry();
+slimeGeo.setAttribute('position', new THREE.BufferAttribute(rest.slice(), 3));
+slimeGeo.setAttribute('normal', new THREE.BufferAttribute(n0.slice(), 3));
+const baseCol = new Float32Array(N * 3);
+{
+  const c = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const t = clamp((rest[i * 3 + 1] + 0.78) / 1.6, 0, 1);
+    c.copy(COL_SHADE).lerp(COL_BASE, THREE.MathUtils.smoothstep(t, 0.0, 0.5));
+    c.lerp(COL_BRIGHT, THREE.MathUtils.smoothstep(t, 0.55, 1.0) * 0.85);
+    baseCol[i * 3] = c.r; baseCol[i * 3 + 1] = c.g; baseCol[i * 3 + 2] = c.b;
+  }
+}
+slimeGeo.setAttribute('color', new THREE.BufferAttribute(baseCol.slice(), 3));
+slimeGeo.setIndex(new THREE.BufferAttribute(IDX, 1));
+slimeGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.8);
+const slimeMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff, vertexColors: true, roughness: 0.45, metalness: 0,
+  clearcoat: 0.58, clearcoatRoughness: 0.35,
+});
+const slime = new THREE.Mesh(slimeGeo, slimeMat);
+slimeGroup.add(slime);
+// 손가락 위치를 찾는 보이지 않는 원래 모양 (레이캐스트가 가볍도록 같은 사과 모양의 저해상도 판, 약 720면)
+const pickGeo = (() => {
+  let g = new THREE.IcosahedronGeometry(1, 5);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv');
+  g = mergeVertices(g);
+  const p = g.attributes.position, tmp = [0, 0, 0];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = Math.hypot(x, y, z);
+    appleShape(x / l, y / l, z / l, tmp); p.setXYZ(i, tmp[0], tmp[1], tmp[2]);
+  }
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  return g;
+})();
+const proxy = new THREE.Mesh(pickGeo, new THREE.MeshBasicMaterial());
+proxy.visible = false;
+slimeGroup.add(proxy);
+
+// ---------- 꼭지·잎 ----------
+function makeStemGeo(rs, ls) {
+  const L = 0.3 * ls;
+  const g = new THREE.CylinderGeometry(0.032 * rs, 0.045 * rs, L, 12, 8);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + L / 2) / L; p.setX(i, p.getX(i) + 0.08 * t * t); }
+  g.translate(0, L / 2, 0); g.computeVertexNormals();
+  return g;
+}
+function makeLeafGeo(s, th) {
+  const g = new THREE.SphereGeometry(1, 20, 10);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const u = (x + 1) / 2, w = Math.sin(Math.PI * Math.pow(u, 0.8));
+    const nx = u * 0.3 * s;
+    p.setXYZ(i, nx, y * 0.018 * th * w + 0.5 * nx * nx, z * 0.12 * s * w);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const STEM_COL = '#5B3A1E', LEAF_COL = '#4CAF50';
+const slimeStemGroup = new THREE.Group();
+const stemBase = new THREE.Vector3(0, TOP_Y - 0.04, 0);
+slimeStemGroup.position.copy(stemBase);
+slimeGroup.add(slimeStemGroup);
+const slimeStem = new THREE.Mesh(makeStemGeo(1, 1), new THREE.MeshPhysicalMaterial({ color: STEM_COL, roughness: 0.6 }));
+const slimeLeaf = new THREE.Mesh(makeLeafGeo(1, 1), new THREE.MeshPhysicalMaterial({ color: LEAF_COL, roughness: 0.45, clearcoat: 0.3, side: THREE.DoubleSide }));
+slimeLeaf.position.set(0.01, 0.07, 0); slimeLeaf.rotation.set(0, -0.6, 0.45);
+slimeStemGroup.add(slimeStem, slimeLeaf);
+slimeStemGroup.visible = false;          // GLASS 상태에서는 유리 꼭지만 보인다
+
+// ---------- 유리 껍질 ----------
+const SHELL = 1.04, SHELL_IN = SHELL - 0.02;   // 4% 크게, 두께 반지름의 2%
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);  // 다시 하기 때 아래→위로 차오름
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: '#CFEFB0', transmission: 1.0, roughness: 0.55, thickness: 0.4, ior: 1.5,
+  attenuationColor: '#8BC34A', attenuationDistance: 1.2, metalness: 0,
+  clippingPlanes: [clipPlane],
+});
+const glassStemMat = glassMat.clone(); glassStemMat.color.set(STEM_COL); glassStemMat.attenuationColor.set(STEM_COL); glassStemMat.clippingPlanes = [clipPlane];
+const glassLeafMat = glassMat.clone(); glassLeafMat.color.set(LEAF_COL); glassLeafMat.attenuationColor.set(LEAF_COL); glassLeafMat.clippingPlanes = [clipPlane];
+const shellGeo = new THREE.BufferGeometry();
+{
+  const a = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) a[i] = rest[i] * SHELL;
+  shellGeo.setAttribute('position', new THREE.BufferAttribute(a, 3));
+  shellGeo.setIndex(new THREE.BufferAttribute(IDX, 1));
+  shellGeo.computeVertexNormals();
+}
+const shellN = shellGeo.attributes.normal.array;
+const shell = new THREE.Mesh(shellGeo, glassMat);
+glassGroup.add(shell);
+const glassPick = new THREE.Mesh(pickGeo, new THREE.MeshBasicMaterial());   // 유리 껍질 레이캐스트용 (보이지 않음)
+glassPick.scale.setScalar(SHELL); glassPick.visible = false;
+glassGroup.add(glassPick);
+const glassStemGeo = makeStemGeo(1.4, 1.12), glassLeafGeo = makeLeafGeo(1.12, 2.4);
+const glassStem = new THREE.Mesh(glassStemGeo, glassStemMat);
+glassStem.position.set(0, TOP_Y * SHELL - 0.05, 0);
+const glassLeaf = new THREE.Mesh(glassLeafGeo, glassLeafMat);
+glassLeaf.position.set(0.01, TOP_Y * SHELL + 0.03, 0); glassLeaf.rotation.copy(slimeLeaf.rotation);
+glassGroup.add(glassStem, glassLeaf);
+
+// ---------- 금 (조각 경계선 띠) ----------
+const crackMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+const crackMesh = new THREE.Mesh(new THREE.BufferGeometry(), crackMat);
+crackMesh.visible = false; crackMesh.renderOrder = 2;
+glassGroup.add(crackMesh);
+let crackCount = 0, crackMid = new Float32Array(0), crackIndex = null;
+
+// ---------- 조각 (보로노이 60개 + 유리 꼭지·잎) ----------
+const FRAG_N = 120;
+const fragMat = new THREE.MeshPhysicalMaterial({ color: '#CFEFB0', transparent: true, opacity: 0.7, roughness: 0.15, metalness: 0, clearcoat: 1.0, clearcoatRoughness: 0.08, depthWrite: false });
+const fragStemMat = new THREE.MeshPhysicalMaterial({ color: STEM_COL, transparent: true, opacity: 0.7, roughness: 0.2, clearcoat: 1.0, depthWrite: false });
+const fragLeafMat = new THREE.MeshPhysicalMaterial({ color: LEAF_COL, transparent: true, opacity: 0.7, roughness: 0.2, clearcoat: 1.0, depthWrite: false, side: THREE.DoubleSide });
+const fragMats = [fragMat, fragStemMat, fragLeafMat];
+const frags = [];
+for (let f = 0; f < FRAG_N; f++) {
+  const m = new THREE.Mesh(new THREE.BufferGeometry(), fragMat);
+  fragGroup.add(m);
+  frags.push({ mesh: m, home: new THREE.Vector3(), homeQ: new THREE.Quaternion(), vel: new THREE.Vector3(), axis: new THREE.Vector3(), w: 0, bounces: 0, maxBounce: 1, empty: false });
+}
+{
+  const ms = new THREE.Mesh(glassStemGeo, fragStemMat), ml = new THREE.Mesh(glassLeafGeo, fragLeafMat);
+  fragGroup.add(ms, ml);
+  frags.push({ mesh: ms, home: glassStem.position.clone(), homeQ: glassStem.quaternion.clone(), vel: new THREE.Vector3(), axis: new THREE.Vector3(), w: 0, bounces: 0, maxBounce: 1, empty: false });
+  frags.push({ mesh: ml, home: glassLeaf.position.clone(), homeQ: glassLeaf.quaternion.clone(), vel: new THREE.Vector3(), axis: new THREE.Vector3(), w: 0, bounces: 0, maxBounce: 1, empty: false });
+}
+// 씨앗점 120개: +Y(=누른 지점) 쪽으로 몰리게 극각을 휘어 둔 배치.
+// 누른 지점 근처는 작은 조각, 먼 곳은 큰 조각. 깨질 때 +Y를 누른 지점에 맞추고 축 둘레로 무작위로 돌린다.
+const baseSeeds = [];
+{
+  const r = mulberry(7);
+  for (let i = 0; i < FRAG_N; i++) {
+    const th0 = Math.acos(1 - 2 * (i + 0.5) / FRAG_N);
+    const th = Math.PI * Math.pow(th0 / Math.PI, 1.4) * (1 + (r() - .5) * 0.12), ph = i * 2.399963 + (r() - .5) * 0.3;
+    baseSeeds.push(new THREE.Vector3(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)).normalize());
+  }
+}
+// 씨앗끼리의 이웃 관계(보로노이 인접)는 회전해도 그대로라 시작할 때 한 번만 구한다
+const seedAdj = (() => {
+  const sets = Array.from({ length: FRAG_N }, () => new Set());
+  const samples = [];
+  for (let t = 0; t < T; t++) samples.push([triDir[t * 3], triDir[t * 3 + 1], triDir[t * 3 + 2]]);
+  for (let t = 0; t < T; t++) for (let e = 0; e < 3; e++) {     // 변 가운데도 표본으로
+    const a = IDX[t * 3 + e] * 3, b = IDX[t * 3 + (e + 1) % 3] * 3;
+    const x = unitDir[a] + unitDir[b], y = unitDir[a + 1] + unitDir[b + 1], z = unitDir[a + 2] + unitDir[b + 2], l = Math.hypot(x, y, z);
+    samples.push([x / l, y / l, z / l]);
+  }
+  for (const [x, y, z] of samples) {
+    let b1 = -1, d1 = -3, b2 = -1, d2 = -3;
+    for (let s = 0; s < FRAG_N; s++) {
+      const q = baseSeeds[s], d = x * q.x + y * q.y + z * q.z;
+      if (d > d1) { b2 = b1; d2 = d1; b1 = s; d1 = d; } else if (d > d2) { b2 = s; d2 = d; }
+    }
+    sets[b1].add(b2); sets[b2].add(b1);
+  }
+  return sets.map(st => Int32Array.from(st));
+})();
+function pressQuat(p) {
+  const twist = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * Math.PI * 2);
+  const align = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().normalize());
+  return align.multiply(twist);
+}
+const triFrag = new Int32Array(T);
+function randomQuat() {
+  const u1 = Math.random(), u2 = Math.random(), u3 = Math.random();   // 고른 무작위 회전
+  return new THREE.Quaternion(
+    Math.sqrt(1 - u1) * Math.sin(2 * Math.PI * u2), Math.sqrt(1 - u1) * Math.cos(2 * Math.PI * u2),
+    Math.sqrt(u1) * Math.sin(2 * Math.PI * u3), Math.sqrt(u1) * Math.cos(2 * Math.PI * u3));
+}
+// 깨는 순간에는 삼각형 배정 + 금 띠만 만들고(가벼움), 조각 메시는 금이 퍼지는 120ms 동안 몇 개씩 나눠 만든다
+let fragLists = [], fragPending = [];
+const seedX = new Float32Array(FRAG_N), seedY = new Float32Array(FRAG_N), seedZ = new Float32Array(FRAG_N);
+function assignFragments(q) {
+  const v = new THREE.Vector3();
+  for (let s = 0; s < FRAG_N; s++) { v.copy(baseSeeds[s]).applyQuaternion(q); seedX[s] = v.x; seedY[s] = v.y; seedZ[s] = v.z; }
+  fragLists = Array.from({ length: FRAG_N }, () => []);
+  // 삼각형마다 가장 가까운 씨앗에 배정 (보로노이). 앞 삼각형의 씨앗에서 출발해 이웃 씨앗으로 더 가까운 쪽을 따라간다.
+  let best = 0;
+  for (let t = 0; t < T; t++) {
+    const x = triDir[t * 3], y = triDir[t * 3 + 1], z = triDir[t * 3 + 2];
+    let bd = x * seedX[best] + y * seedY[best] + z * seedZ[best], moved = true;
+    while (moved) {
+      moved = false;
+      const adj = seedAdj[best];
+      for (let k = 0; k < adj.length; k++) {
+        const s = adj[k], d = x * seedX[s] + y * seedY[s] + z * seedZ[s];
+        if (d > bd) { bd = d; best = s; moved = true; }
+      }
+    }
+    triFrag[t] = best; fragLists[best].push(t);
+  }
+  buildCracks();
+  fragPending = Array.from({ length: FRAG_N }, (_, f) => f);
+}
+function flushFragments(n) { while (fragPending.length && n-- > 0) buildFragGeo(fragPending.shift()); }
+function buildFragments(q) { assignFragments(q); flushFragments(Infinity); }
+function buildFragGeo(f) {
+  const fr = frags[f], tris = fragLists[f];
+  fr.mesh.geometry.dispose();
+  if (!tris.length) { fr.empty = true; fr.mesh.visible = false; fr.mesh.geometry = new THREE.BufferGeometry(); return; }
+  fr.empty = false; fr.mesh.visible = true;
+  let nSide = 0, cx = 0, cy = 0, cz = 0;
+  for (const t of tris) for (let e = 0; e < 3; e++) {
+    if (triFrag[triNbr[t * 3 + e]] !== f) nSide++;
+    const k = IDX[t * 3 + e] * 3; cx += rest[k]; cy += rest[k + 1]; cz += rest[k + 2];
+  }
+  const nC = tris.length * 3; cx = cx / nC * SHELL; cy = cy / nC * SHELL; cz = cz / nC * SHELL;
+  const nv = tris.length * 6 + nSide * 6;
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3);
+  let o = 0;
+  const W = (x, y, z, nx, ny, nz) => { pos[o] = x - cx; pos[o + 1] = y - cy; pos[o + 2] = z - cz; nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz; o += 3; };
+  for (const t of tris) for (let e = 0; e < 3; e++) {        // 바깥 면
+    const k = IDX[t * 3 + e] * 3;
+    W(rest[k] * SHELL, rest[k + 1] * SHELL, rest[k + 2] * SHELL, shellN[k], shellN[k + 1], shellN[k + 2]);
+  }
+  for (const t of tris) for (const e of [0, 2, 1]) {          // 안쪽 면 (감는 방향 반대)
+    const k = IDX[t * 3 + e] * 3;
+    W(rest[k] * SHELL_IN, rest[k + 1] * SHELL_IN, rest[k + 2] * SHELL_IN, -shellN[k], -shellN[k + 1], -shellN[k + 2]);
+  }
+  for (const t of tris) for (let e = 0; e < 3; e++) {         // 옆면: 경계 변마다 사각형
+    if (triFrag[triNbr[t * 3 + e]] === f) continue;
+    const a = IDX[t * 3 + e] * 3, b = IDX[t * 3 + (e + 1) % 3] * 3;
+    const oax = rest[a] * SHELL, oay = rest[a + 1] * SHELL, oaz = rest[a + 2] * SHELL;
+    const obx = rest[b] * SHELL, oby = rest[b + 1] * SHELL, obz = rest[b + 2] * SHELL;
+    const iax = rest[a] * SHELL_IN, iay = rest[a + 1] * SHELL_IN, iaz = rest[a + 2] * SHELL_IN;
+    const ibx = rest[b] * SHELL_IN, iby = rest[b + 1] * SHELL_IN, ibz = rest[b + 2] * SHELL_IN;
+    const e1x = ibx - oax, e1y = iby - oay, e1z = ibz - oaz, e2x = obx - oax, e2y = oby - oay, e2z = obz - oaz;
+    let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    W(oax, oay, oaz, nx, ny, nz); W(ibx, iby, ibz, nx, ny, nz); W(obx, oby, obz, nx, ny, nz);
+    W(oax, oay, oaz, nx, ny, nz); W(iax, iay, iaz, nx, ny, nz); W(ibx, iby, ibz, nx, ny, nz);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.computeBoundingSphere();
+  fr.mesh.geometry = g;
+  fr.home.set(cx, cy, cz); fr.homeQ.identity();
+}
+// 금 띠: 조각 경계 변마다 얇은 사각형 (깨질 때 누른 지점에서 가까운 순서로 보인다)
+function buildCracks() {
+  const edges = [];
+  for (let t = 0; t < T; t++) for (let e = 0; e < 3; e++) {
+    const nb = triNbr[t * 3 + e];
+    if (nb > t && triFrag[nb] !== triFrag[t]) edges.push(IDX[t * 3 + e], IDX[t * 3 + (e + 1) % 3]);
+  }
+  crackCount = edges.length / 2;
+  const cp = new Float32Array(crackCount * 12);
+  crackMid = new Float32Array(crackCount * 3);
+  const r = mulberry((Math.random() * 1e9) | 0), CR = SHELL * 1.006;
+  for (let k = 0; k < crackCount; k++) {
+    const a = edges[k * 2] * 3, b = edges[k * 2 + 1] * 3;
+    const ax = rest[a] * CR, ay = rest[a + 1] * CR, az = rest[a + 2] * CR;
+    const bx = rest[b] * CR, by = rest[b + 1] * CR, bz = rest[b + 2] * CR;
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2, nl = Math.hypot(mx, my, mz);
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    let px = dy * mz - dz * my, py = dz * mx - dx * mz, pz = dx * my - dy * mx;   // 변 ⟂ 법선
+    const w = (0.005 + r() * 0.004) / (Math.hypot(px, py, pz) || 1);
+    px *= w; py *= w; pz *= w;
+    const o = k * 12;
+    cp[o] = ax + px; cp[o + 1] = ay + py; cp[o + 2] = az + pz; cp[o + 3] = ax - px; cp[o + 4] = ay - py; cp[o + 5] = az - pz;
+    cp[o + 6] = bx + px; cp[o + 7] = by + py; cp[o + 8] = bz + pz; cp[o + 9] = bx - px; cp[o + 10] = by - py; cp[o + 11] = bz - pz;
+    crackMid[k * 3] = mx / nl * SHELL; crackMid[k * 3 + 1] = my / nl * SHELL; crackMid[k * 3 + 2] = mz / nl * SHELL;
+  }
+  crackMesh.geometry.dispose();
+  const cg = new THREE.BufferGeometry();
+  cg.setAttribute('position', new THREE.BufferAttribute(cp, 3));
+  crackIndex = new THREE.BufferAttribute(new Uint32Array(crackCount * 6), 1);
+  cg.setIndex(crackIndex);
+  cg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.3);
+  crackMesh.geometry = cg;
+}
+function orderCracks(bp) {             // 누른 지점에서 가까운 순서로 인덱스 정렬
+  const d = new Float32Array(crackCount), order = new Uint32Array(crackCount);
+  for (let k = 0; k < crackCount; k++) {
+    order[k] = k;
+    d[k] = Math.hypot(crackMid[k * 3] - bp.x, crackMid[k * 3 + 1] - bp.y, crackMid[k * 3 + 2] - bp.z) + Math.random() * 0.06;
+  }
+  order.sort((a, b) => d[a] - d[b]);
+  const ix = crackIndex.array;
+  for (let k = 0; k < crackCount; k++) {
+    const v = order[k] * 4, o = k * 6;
+    ix[o] = v; ix[o + 1] = v + 1; ix[o + 2] = v + 2; ix[o + 3] = v + 2; ix[o + 4] = v + 1; ix[o + 5] = v + 3;
+  }
+  crackIndex.needsUpdate = true;
+  crackMesh.geometry.setDrawRange(0, 0);
+}
+buildFragments(randomQuat());
+
+// =====================================================================
+// 화면 크기 맞춤 (사과 = 짧은 변의 70%)
+// =====================================================================
+const ELEV = THREE.MathUtils.degToRad(10);
+const HOME_DIR = new THREE.Vector3(0, Math.sin(ELEV), Math.cos(ELEV));   // 처음 시점
+let viewDist = 10;
+function fit() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const visShort = (2 * SHELL) / 0.7;
+  const visH = camera.aspect < 1 ? visShort / camera.aspect : visShort;
+  viewDist = visH / (2 * tanH);
+  // 돌려 둔 방향은 그대로 두고 거리만 맞춘다
+  const dir = camera.position.lengthSq() > 1e-6 ? camera.position.clone().normalize() : HOME_DIR.clone();
+  camera.position.copy(dir).multiplyScalar(viewDist);
+  camera.lookAt(0, 0, 0);
+  camera.updateProjectionMatrix();
+  const ph = 2 * (viewDist + BG_DIST) * tanH;
+  bgMesh.scale.set(ph * camera.aspect * 1.02, ph * 1.02, 1);
+  drawBg(w, h);
+  placeBg();
+}
+const _bgDir = new THREE.Vector3();
+function placeBg() {            // 배경판은 늘 카메라 정면 뒤에 (어느 방향으로 돌려도 같은 배경)
+  camera.getWorldDirection(_bgDir);
+  bgMesh.position.copy(_bgDir).multiplyScalar(BG_DIST);
+  bgMesh.quaternion.copy(camera.quaternion);
+}
+fit();
+addEventListener('resize', fit);
+addEventListener('orientationchange', () => setTimeout(fit, 250));
+
+// =====================================================================
+// 슬라임 정점 스프링
+// =====================================================================
+const D = new Float32Array(N * 3), V = new Float32Array(N * 3), TG = new Float32Array(N * 3);
+const K = 160, ZETA = 0.6, C = 2 * ZETA * Math.sqrt(K), LAP = 220;    // 감쇠비 약 0.6
+const MAX_DEPTH = 0.35, INFL = 0.4, MAX_PULL = 0.5;               // 반지름 기준
+let simAwake = false, restoreBoost = false;
+const contacts = new Map();
+const squeeze = { active: false, d0: 1, lastVibD: 0, amt: 0, u: new THREE.Vector3(1, 0, 0), m: 0, lastSoundAmt: 0, lastSoundT: 0 };
+const wheel = { active: false, amt: 0, last: 0, lastSoundAmt: 0, u: new THREE.Vector3(1, 0, 0) };
+
+function addDent(hit, dir, depth) {          // 손가락 자리 파묻힘 + 주변 15% 부풂
+  const hx = hit.x, hy = hit.y, hz = hit.z, s2 = INFL * INFL;
+  const bulge = 0.15 * depth;
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3, dx = rest[i3] - hx, dy = rest[i3 + 1] - hy, dz = rest[i3 + 2] - hz;
+    const r2 = dx * dx + dy * dy + dz * dz;
+    if (r2 > 1.0) continue;
+    const g = Math.exp(-2.3 * r2 / s2);
+    const rr = Math.sqrt(r2), b = bulge * Math.exp(-Math.pow((rr - 0.52) / 0.16, 2));
+    TG[i3] += dir.x * depth * g + n0[i3] * b;
+    TG[i3 + 1] += dir.y * depth * g + n0[i3 + 1] * b;
+    TG[i3 + 2] += dir.z * depth * g + n0[i3 + 2] * b;
+  }
+}
+function addPull(anchor, pull) {             // 잡아당겨 늘이기
+  const ax = anchor.x, ay = anchor.y, az = anchor.z;
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3, dx = rest[i3] - ax, dy = rest[i3 + 1] - ay, dz = rest[i3 + 2] - az;
+    const r2 = dx * dx + dy * dy + dz * dz;
+    if (r2 > 1.2) continue;
+    const g = Math.exp(-2.0 * r2 / (0.45 * 0.45));
+    TG[i3] += pull.x * g; TG[i3 + 1] += pull.y * g; TG[i3 + 2] += pull.z * g;
+  }
+}
+function addSqueeze(u, m, c) {               // 두 점 사이가 오므라들고 양옆이 부풂
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3, px = rest[i3], py = rest[i3 + 1], pz = rest[i3 + 2];
+    const a = px * u.x + py * u.y + pz * u.z;
+    const qx = px - a * u.x, qy = py - a * u.y, qz = pz - a * u.z;
+    const ax = -c * (a - m);
+    TG[i3] += ax * u.x + 0.5 * c * qx;
+    TG[i3 + 1] += ax * u.y + 0.5 * c * qy;
+    TG[i3 + 2] += ax * u.z + 0.5 * c * qz;
+  }
+}
+function computeTargets(now) {
+  TG.fill(0);
+  let any = false;
+  for (const c of contacts.values()) {
+    if (c.mode === 'press') {
+      const ramp = easeOutCubic(clamp((now - c.t0) / 400, 0, 1));   // 0.4초에 걸쳐 최대 깊이
+      const depth = MAX_DEPTH * ramp * c.I * (squeeze.active ? 0.6 : 1) * (0.92 + 0.08 * c.rubI);
+      addDent(c.hit, c.dir, depth); any = true;
+    } else if (c.mode === 'stretch') {
+      addPull(c.anchor, c.pull); any = true;
+    }
+  }
+  const sq = squeeze.active ? squeeze.amt : (wheel.active ? wheel.amt : 0);
+  if (Math.abs(sq) > 1e-4) { addSqueeze(squeeze.active ? squeeze.u : wheel.u, squeeze.active ? squeeze.m : 0, sq); any = true; }
+  return any;
+}
+
+const posArr = slimeGeo.attributes.position.array, colArr = slimeGeo.attributes.color.array;
+function simulate(dt, now) {
+  const driving = computeTargets(now);
+  if (!driving && !simAwake) return;
+  const steps = clamp(Math.ceil(dt * 120), 1, 4), h = dt / steps;
+  for (let s = 0; s < steps; s++) {
+    for (let i = 0; i < N; i++) {
+      const o0 = nbrOff[i], o1 = nbrOff[i + 1], inv = 1 / (o1 - o0);
+      let ax = 0, ay = 0, az = 0;
+      for (let k = o0; k < o1; k++) { const j = nbr[k] * 3; ax += D[j]; ay += D[j + 1]; az += D[j + 2]; }
+      const i3 = i * 3;
+      V[i3] += (K * (TG[i3] - D[i3]) + LAP * (ax * inv - D[i3]) - C * V[i3]) * h;
+      V[i3 + 1] += (K * (TG[i3 + 1] - D[i3 + 1]) + LAP * (ay * inv - D[i3 + 1]) - C * V[i3 + 1]) * h;
+      V[i3 + 2] += (K * (TG[i3 + 2] - D[i3 + 2]) + LAP * (az * inv - D[i3 + 2]) - C * V[i3 + 2]) * h;
+    }
+    for (let i = 0; i < N * 3; i++) D[i] += V[i] * h;
+  }
+  if (restoreBoost) { const k = Math.exp(-dt * 14); for (let i = 0; i < N * 3; i++) { D[i] *= k; V[i] *= k; } }
+  let energy = 0;
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3;
+    let dx = D[i3], dy = D[i3 + 1], dz = D[i3 + 2];
+    if (!(Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 10)) { dx = dy = dz = 0; V[i3] = V[i3 + 1] = V[i3 + 2] = 0; }  // NaN 방지
+    const l = Math.hypot(dx, dy, dz);
+    if (l > 0.6) { const k = 0.6 / l; dx *= k; dy *= k; dz *= k; }
+    D[i3] = dx; D[i3 + 1] = dy; D[i3 + 2] = dz;
+    energy = Math.max(energy, Math.abs(V[i3]) + Math.abs(V[i3 + 1]) + Math.abs(V[i3 + 2]) + Math.abs(dx - TG[i3]) + Math.abs(dy - TG[i3 + 1]) + Math.abs(dz - TG[i3 + 2]));
+  }
+  simAwake = driving || energy > 2e-4;
+  if (!simAwake) { D.fill(0); V.fill(0); }
+  writeSlime();
+}
+function writeSlime() {
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3;
+    posArr[i3] = rest[i3] + D[i3]; posArr[i3 + 1] = rest[i3 + 1] + D[i3 + 1]; posArr[i3 + 2] = rest[i3 + 2] + D[i3 + 2];
+    const depth = -(D[i3] * n0[i3] + D[i3 + 1] * n0[i3 + 1] + D[i3 + 2] * n0[i3 + 2]);
+    const k = 1 - 0.38 * clamp(depth / 0.3, 0, 1) + 0.08 * clamp(-depth / 0.12, 0, 1);   // 파인 곳은 그늘, 부푼 곳은 밝게
+    colArr[i3] = baseCol[i3] * k; colArr[i3 + 1] = baseCol[i3 + 1] * k; colArr[i3 + 2] = baseCol[i3 + 2] * k;
+  }
+  slimeGeo.attributes.position.needsUpdate = true;
+  slimeGeo.attributes.color.needsUpdate = true;
+  slimeGeo.computeVertexNormals();          // 변형 후 매 프레임 법선 다시 계산
+  // 꼭지·잎은 변형하지 않고 윗면 움직임을 따라간다
+  let x = 0, y = 0, z = 0;
+  for (const i of topVerts) { x += D[i * 3]; y += D[i * 3 + 1]; z += D[i * 3 + 2]; }
+  const n = topVerts.length;
+  slimeStemGroup.position.set(stemBase.x + x / n, stemBase.y + y / n, stemBase.z + z / n);
+}
+function tapKick(hit, I) {                  // 톡: 작게 들어갔다 빠르게 출렁
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3, dx = rest[i3] - hit.x, dy = rest[i3 + 1] - hit.y, dz = rest[i3 + 2] - hit.z;
+    const r2 = dx * dx + dy * dy + dz * dz;
+    if (r2 > 0.5) continue;
+    const g = Math.exp(-2.3 * r2 / 0.09) * 1.5 * I;
+    V[i3] -= n0[i3] * g; V[i3 + 1] -= n0[i3 + 1] * g; V[i3 + 2] -= n0[i3 + 2] * g;
+  }
+  simAwake = true;
+}
+
+// =====================================================================
+// 상태와 연출
+// =====================================================================
+let state = 'GLASS';            // GLASS → BREAKING(0~150ms) → SLIME → RESET → GLASS
+let breakT0 = 0, shatterT = 0, inputLockUntil = 0, resetT0 = 0, glassT0 = performance.now(), slimeT0 = 0;
+const breakPoint = new THREE.Vector3();
+const consumed = new Set();     // 깨기에 쓰인 터치 (슬라임 누르기로 이어지지 않게)
+let breakStats = null;
+const hint = document.getElementById('hint');
+const btnReset = document.getElementById('btnReset');
+
+function startBreak(p, now) {
+  state = 'BREAKING'; breakT0 = now;
+  breakPoint.copy(p);
+  assignFragments(pressQuat(p));       // 누른 지점 근처는 잘게, 먼 곳은 크게 (매번 다른 모양)
+  orderCracks(p);
+  crackMesh.visible = true;
+  hint.classList.add('hide');
+  audio.play('glass_tink', 0.3);       // 금이 가는 순간의 작은 소리 (터치와 같은 프레임)
+  haptic();                            // 아이폰은 터치 순간 '톡' 1회
+  breakStats = { t0: now, frames: 0, sum: 0, min: Infinity };
+}
+function shatter(now) {
+  shatterT = now;
+  flushFragments(Infinity);            // 아직 못 만든 조각이 있으면 마저
+  shell.visible = glassStem.visible = glassLeaf.visible = crackMesh.visible = false;
+  slimeStemGroup.visible = true;
+  fragGroup.visible = true;
+  fragGroup.rotation.y = root.rotation.y;
+  const r = Math.random;
+  for (const fr of frags) {
+    if (fr.empty) continue;
+    fr.mesh.position.copy(fr.home); fr.mesh.quaternion.copy(fr.homeQ);
+    const out = fr.home.clone().normalize();
+    const away = fr.home.clone().sub(breakPoint); const dist = away.length();
+    if (dist > 1e-3) away.divideScalar(dist); else away.copy(out);
+    // 누른 지점 반대 방향 + 사방으로 터지듯 (살짝 위로)
+    const rnd = new THREE.Vector3(r() - .5, r() - .5, r() - .5).normalize();
+    const dir = out.multiplyScalar(0.7).addScaledVector(away, 0.8).addScaledVector(rnd, 0.45).add(new THREE.Vector3(0, 0.25, 0)).normalize();
+    const prox = 1 - clamp(dist / 2, 0, 1);
+    fr.vel.copy(dir).multiplyScalar(1.5 + 2.0 * clamp(0.5 * r() + 0.5 * prox, 0, 1));   // 1.5~3.5
+    fr.axis.set(r() - .5, r() - .5, r() - .5).normalize();
+    fr.w = 2 + r() * 6;                       // 2~8 rad/s
+    fr.bounces = 0; fr.maxBounce = r() < 0.5 ? 1 : 2;   // 바닥에서 1~2번 튄다
+  }
+  fragMats.forEach(m => { m.opacity = 0.7; });
+  // 소리 3겹: ①쩍 ②와장창 (동시에) ③0.3초 뒤부터 조각 낙하음 최대 6개를 무작위 간격으로
+  audio.play('glass_crack', 1);
+  audio.play('glass_break', 1);
+  const nT = 4 + Math.floor(r() * 3);
+  tinkQueue = Array.from({ length: nT }, () => now + 300 + r() * 1100).sort((a, b) => a - b);
+  vib([60, 30, 40, 30, 25, 40, 15], true);
+  shakeT0 = now;                       // 카메라 흔들림 0.25초
+  state = 'SLIME'; slimeT0 = now;
+  inputLockUntil = now + 250;          // 깨진 뒤 250ms 입력 무시
+  btnReset.hidden = false;
+}
+const _q = new THREE.Quaternion();
+const G = 7.0, FRAG_FLOOR = FLOOR_Y + 0.04;
+let tinkQueue = [], shakeT0 = -1e9;
+function updateFragments(dt, now) {
+  while (tinkQueue.length && tinkQueue[0] <= now) { tinkQueue.shift(); audio.play('glass_tink', 0.45 + Math.random() * 0.4); }
+  if (!fragGroup.visible) return;
+  const e = now - breakT0;
+  const op = 0.7 * (1 - clamp((e - 500) / 1600, 0, 1));   // 1.6초에 걸쳐 투명해짐 (터치 후 0.5→2.1초)
+  fragMats.forEach(m => { m.opacity = op; });
+  if (e >= 2200) { fragGroup.visible = false; return; }   // 2.2초에 장면에서 제거
+  for (const fr of frags) {
+    if (fr.empty) continue;
+    const m = fr.mesh;
+    fr.vel.y -= G * dt;
+    m.position.addScaledVector(fr.vel, dt);
+    _q.setFromAxisAngle(fr.axis, fr.w * dt); m.quaternion.premultiply(_q);
+    if (m.position.y < FRAG_FLOOR && fr.vel.y < 0) {
+      m.position.y = FRAG_FLOOR;
+      if (fr.bounces < fr.maxBounce) {
+        fr.bounces++;
+        fr.vel.y = -fr.vel.y * 0.35;          // 반발 0.35
+        fr.vel.x *= 0.7; fr.vel.z *= 0.7; fr.w *= 0.6;
+      } else { fr.vel.y = 0; fr.vel.x *= 0.85; fr.vel.z *= 0.85; fr.w *= 0.85; }
+    }
+  }
+}
+
+function startReset() {
+  if (state !== 'SLIME') return;
+  state = 'RESET'; resetT0 = performance.now();
+  btnReset.hidden = true;
+  contacts.clear(); consumed.clear();
+  squeeze.active = false; wheel.active = false; wheel.amt = 0;
+  audio.stopLoop(); audio.stopStretch();
+  restoreBoost = true; simAwake = true;
+}
+function updateReset(now) {
+  const e = now - resetT0;
+  if (e < 250) return;                     // 1) 슬라임 모양 되돌리기
+  if (restoreBoost) { restoreBoost = false; D.fill(0); V.fill(0); simAwake = false; writeSlime(); }
+  // 2) 유리 껍질이 아래에서 위로 0.8초에 걸쳐 차오름
+  shell.visible = glassStem.visible = glassLeaf.visible = true;
+  const p = clamp((e - 250) / 800, 0, 1);
+  clipPlane.constant = lerp(-0.86, 1.14, easeInOut(p));
+  if (clipPlane.constant > TOP_Y - 0.02) slimeStemGroup.visible = false;
+  if (p >= 1) {                             // 3) '팅' + 진동 15ms → GLASS
+    clipPlane.constant = 100;
+    audio.play('glass_ting', 0.9);
+    vib(15, true);
+    state = 'GLASS'; glassT0 = now;
+  }
+}
+
+// =====================================================================
+// 입력 (Pointer Events)
+// =====================================================================
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const _inv = new THREE.Matrix4(), _v = new THREE.Vector3(), _plane = new THREE.Plane();
+function setRay(x, y) {
+  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+}
+function hitSlime(x, y) {
+  setRay(x, y);
+  slimeGroup.updateWorldMatrix(true, true);
+  const h = raycaster.intersectObject(proxy, false)[0];
+  if (!h) return null;
+  const local = slimeGroup.worldToLocal(h.point.clone());
+  const n = h.face.normal.clone();
+  _inv.copy(slimeGroup.matrixWorld).invert();
+  const rd = raycaster.ray.direction.clone().transformDirection(_inv);
+  const dir = n.clone().multiplyScalar(-0.65).addScaledVector(rd, 0.35).normalize();   // 안쪽으로 누르는 방향
+  return { local, dir };
+}
+function contactPoint(x, y) {               // 사과 밖이면 광선에서 가장 가까운 방향의 표면 (주무르기 두 번째 손가락용)
+  const h = hitSlime(x, y);
+  if (h) return h;
+  const cw = slimeGroup.getWorldPosition(new THREE.Vector3());
+  const p = slimeGroup.worldToLocal(raycaster.ray.closestPointToPoint(cw, new THREE.Vector3()));
+  const d = p.lengthSq() > 1e-8 ? p.normalize() : new THREE.Vector3(0, 0, 1);
+  const a = appleShape(d.x, d.y, d.z, [0, 0, 0]), local = new THREE.Vector3(a[0], a[1], a[2]);
+  return { local, dir: local.clone().normalize().negate() };
+}
+function hitsApple(x, y) {                  // pointerdown 순간: 사과(또는 유리 껍질)에 닿는가 — 현재 카메라 기준
+  setRay(x, y);
+  root.updateWorldMatrix(true, true);
+  const targets = shell.visible ? [glassPick, glassStem, glassLeaf] : [proxy];
+  return raycaster.intersectObjects(targets, false).length > 0;
+}
+function glassPoint(x, y) {               // 깨질 지점 (사과 밖을 눌러도 가장 가까운 표면)
+  setRay(x, y);
+  root.updateWorldMatrix(true, true);
+  const h = raycaster.intersectObject(proxy, false)[0];
+  let p;
+  if (h) p = root.worldToLocal(h.point.clone());
+  else {
+    p = raycaster.ray.closestPointToPoint(new THREE.Vector3(), new THREE.Vector3());
+    p = root.worldToLocal(p);
+  }
+  const d = p.normalize(), a = appleShape(d.x, d.y, d.z, [0, 0, 0]);
+  return new THREE.Vector3(a[0], a[1], a[2]).multiplyScalar(SHELL);
+}
+function pullFor(c, x, y) {               // 늘이기: 손가락 위치까지 당김 (최대 반지름 50%)
+  setRay(x, y);
+  const aw = slimeGroup.localToWorld(c.anchor.clone());
+  camera.getWorldDirection(_v);
+  _plane.setFromNormalAndCoplanarPoint(_v, aw);
+  const p = raycaster.ray.intersectPlane(_plane, new THREE.Vector3());
+  if (!p) return;
+  const local = slimeGroup.worldToLocal(p).sub(c.anchor);
+  if (local.length() > MAX_PULL) local.setLength(MAX_PULL);
+  c.pull.copy(local);
+}
+const busy = () => state === 'BREAKING' || state === 'RESET';
+
+function makeContact(id, x, y, now, I) {
+  const h = contactPoint(x, y);
+  const c = {
+    id, t0: now, x0: x, y0: y, x, y,
+    mode: 'press', hit: h.local, dir: h.dir, I, moved: 0, rubTravel: 0, speed: 0, rubI: 0, lastMoveT: now,
+    nextTick: now + 160, anchor: new THREE.Vector3(), pull: new THREE.Vector3(), stretchMax: 0, voice: null, squeezed: false,
+  };
+  contacts.set(id, c);
+  simAwake = true;
+  return c;
+}
+function onDown(e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  e.preventDefault();
+  audio.unlock();
+  if (ptrs.get(e.pointerId)?.role !== 'apple') return;    // 빈 곳에서 시작한 터치 = 회전 (슬라임 입력 무시)
+  const now = performance.now();
+  if (state === 'GLASS') {
+    consumed.add(e.pointerId);
+    startBreak(glassPoint(e.clientX, e.clientY), now);
+    return;
+  }
+  if (state !== 'SLIME' || now < inputLockUntil) { consumed.add(e.pointerId); return; }   // 연출 중 입력 무시
+  if (contacts.size >= 2) return;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+  const I = e.pointerType === 'pen' && e.pressure > 0 ? 0.6 + 0.4 * e.pressure : 1;
+  const c = makeContact(e.pointerId, e.clientX, e.clientY, now, I);
+  if (contacts.size === 2) {               // 두 손가락 주무르기 시작
+    const [a, b] = [...contacts.values()];
+    a.squeezed = b.squeezed = true;
+    if (a.mode === 'stretch') { a.mode = 'press'; a.hit = a.anchor.clone(); }
+    squeeze.active = true;
+    squeeze.d0 = Math.max(40, Math.hypot(a.x - b.x, a.y - b.y));
+    squeeze.lastVibD = squeeze.d0;
+    updateSqueeze();
+    audio.play('squeeze', gainOf(0.5));
+    vib(msOf(10, 0.5), true); haptic();
+    squeeze.lastSoundT = now; squeeze.lastSoundAmt = squeeze.amt;
+  } else {                                  // 꾹 누르기 시작 '쭈': 소리 + 진동 + 변형이 같은 프레임
+    c.voice = audio.play('press_in', gainOf(I));   // 음량 ∝ 누를 깊이(I)
+    vib(msOf(20, I), true); haptic();
+  }
+}
+function updateSqueeze() {
+  const [a, b] = [...contacts.values()];
+  if (!a || !b) return;
+  const pa = a.mode === 'stretch' ? a.anchor : a.hit, pb = b.mode === 'stretch' ? b.anchor : b.hit;
+  const u = pb.clone().sub(pa);
+  if (u.lengthSq() < 1e-6) u.set(1, 0, 0);
+  u.normalize();
+  squeeze.u.copy(u);
+  squeeze.m = (pa.dot(u) + pb.dot(u)) / 2;
+  const d = Math.hypot(a.x - b.x, a.y - b.y);
+  squeeze.amt = clamp(0.1 + (squeeze.d0 - d) / squeeze.d0 * 0.7, -0.15, 0.4);
+  return d;
+}
+function onMove(e) {
+  const c = contacts.get(e.pointerId);
+  if (!c || state !== 'SLIME') return;
+  const now = performance.now();
+  const dx = e.clientX - c.x, dy = e.clientY - c.y, dist = Math.hypot(dx, dy);
+  const dtm = Math.max(8, now - c.lastMoveT);
+  c.x = e.clientX; c.y = e.clientY; c.moved += dist; c.lastMoveT = now;
+  c.speed = lerp(c.speed, dist / dtm * 1000, 0.35);
+  if (squeeze.active) {
+    const h = hitSlime(c.x, c.y); if (h) { c.hit = h.local; c.dir = h.dir; }
+    const d = updateSqueeze();
+    const I = clamp(Math.abs(squeeze.amt) / 0.4, 0, 1);
+    if (Math.abs(d - squeeze.lastVibD) >= 40) { squeeze.lastVibD = d; vib(msOf(10, I)); }   // 거리 변화 40px마다
+    if (Math.abs(squeeze.amt - squeeze.lastSoundAmt) > 0.14 && now - squeeze.lastSoundT > 300) {
+      audio.play('squeeze', gainOf(I)); squeeze.lastSoundAmt = squeeze.amt; squeeze.lastSoundT = now;
+    }
+    return;
+  }
+  const h = hitSlime(c.x, c.y);
+  if (h) {
+    if (c.mode === 'stretch') { c.mode = 'press'; c.t0 = now - 400; }   // 다시 사과 위로: 문지르기로
+    c.hit = h.local; c.dir = h.dir;
+    if (c.moved > 12) {                     // 문지르기: 60px마다 8ms
+      c.rubTravel += dist;
+      if (c.rubTravel >= 60) { c.rubTravel = 0; vib(msOf(8, c.rubI)); }
+    }
+  } else if (c.mode === 'press') {           // 사과 밖으로 끌면 늘이기
+    c.mode = 'stretch';
+    c.anchor.copy(c.hit); c.pull.set(0, 0, 0); c.stretchMax = 0; c.nextTick = now;
+    pullFor(c, c.x, c.y);
+  } else {
+    pullFor(c, c.x, c.y);
+  }
+  if (c.mode === 'stretch') c.stretchMax = Math.max(c.stretchMax, c.pull.length() / MAX_PULL);
+}
+function onUp(e, cancelled) {
+  if (consumed.delete(e.pointerId)) return;
+  const c = contacts.get(e.pointerId);
+  if (!c) return;
+  contacts.delete(e.pointerId);
+  const now = performance.now();
+  if (state !== 'SLIME' || cancelled) { endSqueezeIfNeeded(); return; }
+  if (c.mode === 'stretch') {                // 늘인 뒤 놓기: '뽁'
+    const I = c.pull.length() / MAX_PULL;
+    audio.play('release', gainOf(I));
+    vib([msOf(30, I), 20, msOf(15, I)], true); haptic();
+  } else if (!c.squeezed && now - c.t0 < 200 && c.moved < 12) {   // 톡 두드리기
+    audio.stopVoice(c.voice, 0.03);
+    audio.play('tap', gainOf(c.I));
+    vib(msOf(12, c.I), true); haptic();
+    tapKick(c.hit, c.I);
+  } else if (!c.squeezed && now - c.t0 >= 200) {   // 꾹 눌렀다 떼기 '억': 오래·깊이 누를수록 길고 낮게
+    const depthN = easeOutCubic(clamp((now - c.t0) / 400, 0, 1)) * c.I;
+    const k = clamp(0.5 * clamp((now - c.t0 - 200) / 1300, 0, 1) + 0.5 * depthN, 0, 1);
+    audio.pressOut(k, gainOf(k));
+    vib([15, 25, 30], true); haptic();
+  } else {
+    haptic();                                // 놓을 때 (아이폰만 '톡')
+  }
+  endSqueezeIfNeeded();
+}
+function endSqueezeIfNeeded() {
+  if (squeeze.active && contacts.size < 2) {
+    squeeze.active = false; squeeze.amt = 0;
+    for (const c of contacts.values()) { c.squeezed = true; }   // 남은 손가락은 계속 누르기 (톡으로 치지 않음)
+  }
+}
+// ---------- 360도 회전 (OrbitControls)과 입력 분리 ----------
+const controls = new OrbitControls(camera, canvas);
+controls.enableZoom = false; controls.enablePan = false;
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minPolarAngle = THREE.MathUtils.degToRad(20);     // 수평 기준 위로 70°
+controls.maxPolarAngle = THREE.MathUtils.degToRad(160);    // 수평 기준 아래로 70°
+controls.target.set(0, 0, 0);
+controls.update();
+// 터치마다 역할을 pointerdown 순간에 정하고, 끝날 때까지 유지: 'apple' | 'orbit' | 'ignore'
+const ptrs = new Map();
+let lastEmptyTap = null, viewTween = null;
+window.addEventListener('pointerdown', e => {               // capture 단계: OrbitControls보다 먼저 판단
+  if (e.target !== canvas) return;
+  const now = performance.now();
+  const onApple = hitsApple(e.clientX, e.clientY);
+  const others = [...ptrs.values()];
+  let role;
+  if (others.some(p => p.role === 'apple')) role = 'apple';  // 한 손가락이라도 사과 위에서 시작 → 주무르기
+  else if (onApple) {
+    role = 'apple';
+    for (const p of others) {                                // 회전 중이던 손가락은 주무르기 손가락으로 바꾼다
+      if (p.role !== 'orbit') continue;
+      if (state === 'SLIME' && now >= inputLockUntil && contacts.size === 0) { p.role = 'apple'; makeContact(p.id, p.x, p.y, now, 1); }
+      else p.role = 'ignore';
+    }
+  } else if (others.length) {                                // 두 손가락 모두 빈 곳 → 무시
+    role = 'ignore';
+    for (const p of others) p.role = 'ignore';
+  } else role = viewTween ? 'ignore' : 'orbit';
+  ptrs.set(e.pointerId, { id: e.pointerId, role, x: e.clientX, y: e.clientY, t0: now, moved: 0 });
+  controls.enabled = role === 'orbit';
+}, { capture: true });
+canvas.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId);
+  if (p) { p.moved += Math.hypot(e.clientX - p.x, e.clientY - p.y); p.x = e.clientX; p.y = e.clientY; }
+});
+function ptrEnd(e) {                                         // bubble 단계: 슬라임·OrbitControls 처리 뒤
+  const p = ptrs.get(e.pointerId);
+  if (!p) return;
+  ptrs.delete(e.pointerId);
+  const now = performance.now();
+  if (e.type === 'pointerup' && p.role === 'orbit' && now - p.t0 < 250 && p.moved < 10) {   // 빈 곳 더블탭 → 처음 시점
+    if (lastEmptyTap && now - lastEmptyTap.t < 320 && Math.hypot(p.x - lastEmptyTap.x, p.y - lastEmptyTap.y) < 50) { startViewReset(); lastEmptyTap = null; }
+    else lastEmptyTap = { t: now, x: p.x, y: p.y };
+  }
+  if (!ptrs.size) controls.enabled = true;
+}
+window.addEventListener('pointerup', ptrEnd);
+window.addEventListener('pointercancel', ptrEnd);
+function startViewReset() {                                  // 0.5초에 걸쳐 처음 시점으로
+  const from = new THREE.Spherical().setFromVector3(camera.position);
+  const to = new THREE.Spherical().setFromVector3(HOME_DIR.clone().multiplyScalar(viewDist));
+  const dT = Math.atan2(Math.sin(to.theta - from.theta), Math.cos(to.theta - from.theta));
+  viewTween = { t0: performance.now(), from, dT, toPhi: to.phi };
+  if (controls._sphericalDelta) controls._sphericalDelta.set(0, 0, 0);   // 남은 관성 제거 (r170 내부 값)
+}
+const _sph = new THREE.Spherical();
+function updateView(now) {
+  if (viewTween) {
+    const p = clamp((now - viewTween.t0) / 500, 0, 1), k = easeInOut(p);
+    _sph.set(viewDist, lerp(viewTween.from.phi, viewTween.toPhi, k), viewTween.from.theta + viewTween.dT * k);
+    camera.position.setFromSpherical(_sph);
+    camera.lookAt(0, 0, 0);
+    if (p >= 1) viewTween = null;
+  } else controls.update();
+  // 접지 그림자: 바닥 아래에서 올려다보면 흐려진다
+  const dy = camera.position.y - FLOOR_Y, elev = dy / Math.hypot(camera.position.x, dy, camera.position.z);
+  shadow.material.opacity = THREE.MathUtils.smoothstep(elev, 0.0, 0.15);
+}
+canvas.addEventListener('pointerdown', onDown);
+canvas.addEventListener('pointermove', onMove);
+canvas.addEventListener('pointerup', e => onUp(e, false));
+canvas.addEventListener('pointercancel', e => onUp(e, true));
+// PC: 마우스 휠 = 두 손가락 주무르기
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const now = performance.now();
+  if (state !== 'SLIME' || now < inputLockUntil) return;
+  audio.unlock();
+  const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  wheel.amt = clamp(wheel.amt + dy * 0.0007, -0.15, 0.4);
+  wheel.last = now; simAwake = true;
+  const I = clamp(Math.abs(wheel.amt) / 0.4, 0, 1);
+  if (!wheel.active) {
+    wheel.active = true; audio.play('squeeze', gainOf(I)); wheel.lastSoundAmt = wheel.amt;
+    slimeGroup.updateWorldMatrix(true, false);
+    wheel.u.set(1, 0, 0).applyQuaternion(camera.quaternion).transformDirection(_inv.copy(slimeGroup.matrixWorld).invert());   // 지금 보이는 화면의 가로축
+  }
+  else if (Math.abs(wheel.amt - wheel.lastSoundAmt) > 0.14) { audio.play('squeeze', gainOf(I)); wheel.lastSoundAmt = wheel.amt; }
+}, { passive: false });
+// 확대·스크롤 막기
+document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || e.target === canvas) e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+document.addEventListener('contextmenu', e => e.preventDefault());
+// 아이폰은 touchend에서 오디오가 풀리는 경우가 있어 한 번 더 시도
+document.addEventListener('touchend', () => audio.unlock(), { passive: true });
+document.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
+
+// =====================================================================
+// 버튼 (소리 / 진동 / 다시 하기)
+// =====================================================================
+const SVG = (inner) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
+const SPEAKER = '<path d="M3.5 9.2v5.6h3.8l5 4.2V5L7.3 9.2z" fill="currentColor"/>';
+const ICON = {
+  soundOn: SVG(SPEAKER + '<path d="M15.5 8.8a4.6 4.6 0 0 1 0 6.4M18 6.3a8.2 8.2 0 0 1 0 11.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'),
+  soundOff: SVG(SPEAKER + '<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'),
+  vibeOn: SVG('<rect x="7.5" y="3.5" width="9" height="17" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.8 9v6M20.2 9v6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'),
+  vibeOff: SVG('<rect x="7.5" y="3.5" width="9" height="17" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'),
+  reset: SVG('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M19.6 4.2v4.6H15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'),
+};
+const btnSound = document.getElementById('btnSound'), btnVibe = document.getElementById('btnVibe');
+function refreshButtons() {
+  btnSound.innerHTML = settings.sound ? ICON.soundOn : ICON.soundOff;
+  btnSound.classList.toggle('off', !settings.sound);
+  btnSound.setAttribute('aria-pressed', String(settings.sound));
+  btnSound.setAttribute('aria-label', settings.sound ? 'Sound on' : 'Sound off');
+  btnVibe.innerHTML = settings.vibe ? ICON.vibeOn : ICON.vibeOff;
+  btnVibe.classList.toggle('off', !settings.vibe);
+  btnVibe.setAttribute('aria-pressed', String(settings.vibe));
+  btnVibe.setAttribute('aria-label', settings.vibe ? 'Vibration on' : 'Vibration off');
+}
+btnReset.innerHTML = ICON.reset;
+refreshButtons();
+btnSound.addEventListener('click', () => {
+  settings.sound = !settings.sound; saveSettings(); refreshButtons();
+  audio.unlock(); audio.setEnabled(settings.sound);       // 소리만 멈춘다
+});
+btnVibe.addEventListener('click', () => {
+  settings.vibe = !settings.vibe; saveSettings(); refreshButtons();
+  if (settings.vibe) { vib(15); haptic(); } else if (hasVibrate) { try { navigator.vibrate(0); } catch (e) { /* 무시 */ } }
+});
+btnReset.addEventListener('click', startReset);
+
+// =====================================================================
+// 탭 숨김 처리
+// =====================================================================
+let raf = 0, lastT = performance.now();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pageHidden = true;
+    cancelAnimationFrame(raf); raf = 0;
+    audio.stopLoop();
+    if (audio.ctx) audio.ctx.suspend().catch(() => {});
+    if (hasVibrate) { try { navigator.vibrate(0); } catch (e) { /* 무시 */ } }
+    for (const id of contacts.keys()) consumed.add(id);
+    contacts.clear(); squeeze.active = false; wheel.active = false; wheel.amt = 0;
+    audio.stopStretch(); ptrs.clear(); controls.enabled = true;
+  } else {
+    pageHidden = false;
+    lastT = performance.now();
+    if (!raf) raf = requestAnimationFrame(frame);
+    // 오디오는 다음 터치 때 resume()
+  }
+});
+
+// =====================================================================
+// 프레임
+// =====================================================================
+const fpsEl = DEBUG_FPS ? Object.assign(document.body.appendChild(document.createElement('div')), { id: 'fps' }) : null;
+let fpsAcc = 0, fpsFrames = 0, lowWindows = 0, revealT = 0, lastBreakMin = 0, lastFps = 0;
+const fpsText = () => `${lastFps.toFixed(0)} fps · x${curDPR}` + (lastBreakMin ? ` · break min ${lastBreakMin.toFixed(0)} fps` : '');
+function updateInteractions(now, dt) {
+  if (state !== 'SLIME') { audio.setLoop(0); audio.stopStretch(); return; }
+  let rub = 0, st = null;
+  for (const c of contacts.values()) {
+    if (now - c.lastMoveT > 80) c.speed *= Math.exp(-dt * 12);
+    if (c.mode === 'press') {
+      const moving = c.moved > 12 && c.speed > 80;
+      c.rubI = moving ? clamp(c.speed / 800, 0, 1) : c.rubI * Math.exp(-dt * 8);
+      if (moving && !squeeze.active) rub = Math.max(rub, 0.5 + 0.5 * c.rubI);   // 속도 비례 0.5~1.0
+      // 누른 채 가만히: 140ms마다 6ms
+      if (!squeeze.active && !moving && now >= c.nextTick) { vib(msOf(6, c.I)); c.nextTick = now + 140; }
+    } else if (c.mode === 'stretch') {
+      const I = c.pull.length() / MAX_PULL;      // [6,80] → [6,40]: 늘일수록 촘촘하게
+      if (now >= c.nextTick) { vib(msOf(6, I)); c.nextTick = now + 6 + lerp(80, 44, I); }
+      if (!st || I > st.I) st = { I, moving: now - c.lastMoveT < 100 && c.speed > 40, speedN: c.speed / 800 };
+    }
+  }
+  audio.setLoop(rub);
+  if (st) audio.setStretch(st.I, st.moving, st.speedN, dt);   // 스으윽: 늘이는 동안 끊기지 않게
+  else audio.stopStretch();
+  if (wheel.active && now - wheel.last > 250) { wheel.active = false; wheel.amt = 0; }
+}
+function updateTransforms(now, dt) {
+  if (state === 'GLASS' || state === 'BREAKING') {
+    // 6초 주기로 좌우 8도씩 천천히
+    root.rotation.y = THREE.MathUtils.degToRad(8) * Math.sin(2 * Math.PI * (now - glassT0) / 6000);
+    slimeGroup.scale.setScalar(1);
+  } else {
+    root.rotation.y *= Math.exp(-dt * 2.5);
+    let sy = 1, sx = 1;
+    if (state === 'SLIME') {
+      const e = now - shatterT;
+      const w = e < 1500 ? 0.04 * Math.sin(2 * Math.PI * e / 450) * Math.exp(-e / 300) : 0;   // 처음 드러나는 반동 (위아래 4%)
+      const amp = clamp((now - slimeT0) / 1000, 0, 1);
+      const b = 1 + 0.01 * amp * Math.sin(2 * Math.PI * (now - slimeT0) / 4000);              // 4초 주기 1% 숨쉬기
+      sy = b * (1 + w); sx = b * (1 - w * 0.5);
+    } else {
+      const k = Math.exp(-dt * 10);
+      sy = 1 + (slimeGroup.scale.y - 1) * k; sx = 1 + (slimeGroup.scale.x - 1) * k;
+    }
+    slimeGroup.scale.set(sx, sy, sx);
+  }
+}
+function frame(now) {
+  raf = requestAnimationFrame(frame);
+  const dtRaw = Math.max(0.0001, (now - lastT) / 1000);
+  lastT = now;
+  const dt = Math.min(dtRaw, 1 / 20);
+  if (state === 'BREAKING') {
+    const e = now - breakT0;
+    if (e < 120) {                          // 0~120ms: 금이 누른 지점부터 퍼진다
+      const p = clamp(e / 120, 0, 1);
+      const n = Math.ceil(crackCount * Math.min(1, 0.04 + 0.96 * Math.pow(p, 0.85)));
+      crackMesh.geometry.setDrawRange(0, n * 6);
+      flushFragments(Math.ceil(FRAG_N / 6));   // 프레임마다 20개씩
+    } else shatter(now);
+  }
+  if (state === 'RESET') updateReset(now);
+  updateInteractions(now, dt);
+  simulate(dt, now);
+  updateFragments(dt, now);
+  updateTransforms(now, dt);
+  updateView(now);
+  // 깨지는 순간 카메라 흔들림 (0.25초, 진폭 0.02)
+  const se = now - shakeT0;
+  let shake = null;
+  if (se >= 0 && se < 250) {
+    const a = 0.02 * (1 - se / 250);
+    shake = new THREE.Vector3((Math.random() * 2 - 1) * a, (Math.random() * 2 - 1) * a, (Math.random() * 2 - 1) * a);
+    camera.position.add(shake);
+  }
+  placeBg();
+  renderer.render(scene, camera);
+  if (shake) camera.position.sub(shake);
+
+  // 깨짐 연출 동안 프레임 측정 → 콘솔
+  if (breakStats) {
+    breakStats.sum += dtRaw; breakStats.min = Math.min(breakStats.min, 1 / dtRaw); breakStats.frames++;
+    if (now - breakStats.t0 >= 2200) {
+      const n = breakStats.frames, avg = n / breakStats.sum;
+      console.log(`[break] ${n} frames in ${(breakStats.sum * 1000).toFixed(0)}ms · avg ${avg.toFixed(1)} fps · min ${breakStats.min.toFixed(1)} fps · ${breakStats.min >= 20 ? 'OK (>= 20fps)' : 'BELOW 20fps'}`);
+      lastBreakMin = breakStats.min;           // 깨질 때 가장 낮았던 fps를 화면에도 표시
+      if (fpsEl) fpsEl.textContent = fpsText();
+      breakStats = null;
+    }
+  }
+  // 평균 fps가 2초 연속 30 미만이면 렌더링 배율을 낮춘다 (깨짐 연출 중에는 바꾸지 않음)
+  fpsAcc += dtRaw; fpsFrames++;
+  if (fpsAcc >= 1) {
+    const fps = fpsFrames / fpsAcc;
+    lastFps = fps;
+    if (fpsEl) fpsEl.textContent = fpsText();
+    if (fps < 30 && curDPR > 1 && !breakStats && !busy()) {
+      if (++lowWindows >= 2) {
+        curDPR = Math.max(1, +(curDPR - 0.25).toFixed(2));
+        renderer.setPixelRatio(curDPR); renderer.setSize(innerWidth, innerHeight, false);
+        console.log(`[perf] ${fps.toFixed(1)} fps → pixel ratio ${curDPR}`);
+        lowWindows = 0;
+      }
+    } else lowWindows = 0;
+    fpsAcc = 0; fpsFrames = 0;
+  }
+}
+
+// 깨지는 순간 끊기지 않도록 모든 재질의 셰이더를 미리 컴파일
+{
+  const objs = [shell, glassStem, glassLeaf, crackMesh, fragGroup, slimeStemGroup];
+  const vis = objs.map(o => o.visible);
+  objs.forEach(o => { o.visible = true; });
+  crackMesh.geometry.setDrawRange(0, 6);
+  renderer.compile(scene, camera);
+  objs.forEach((o, i) => { o.visible = vis[i]; });
+  crackMesh.geometry.setDrawRange(0, 0);
+}
+setTimeout(buildSynth, 50);                 // 합성음 데이터를 미리 만들어 둔다
+raf = requestAnimationFrame(frame);
+
+// 테스트용 상태 확인
+window.__toy = {
+  get state() { return state; }, get dpr() { return curDPR; }, verts: N, tris: T, get cracks() { return crackCount; },
+  maxDisp() { let m = 0; for (let i = 0; i < N; i++) m = Math.max(m, Math.hypot(D[i * 3], D[i * 3 + 1], D[i * 3 + 2])); return m; },
+  hasNaN() { return posArr.some(Number.isNaN) || slimeGeo.attributes.normal.array.some(Number.isNaN); },
+  fragSig() { return Array.from(triFrag.slice(0, 200)).join(','); },
+  bruteCheck() {            // 테스트: 빠른 배정이 전수 검사와 얼마나 같은지
+    let same = 0;
+    for (let t = 0; t < T; t++) {
+      const x = triDir[t * 3], y = triDir[t * 3 + 1], z = triDir[t * 3 + 2];
+      let b = 0, bd = -2;
+      for (let s = 0; s < FRAG_N; s++) { const d = x * seedX[s] + y * seedY[s] + z * seedZ[s]; if (d > bd) { bd = d; b = s; } }
+      if (b === triFrag[t]) same++;
+    }
+    return same / T;
+  },
+  get fragsVisible() { return fragGroup.visible; },
+  get modes() { return [...contacts.values()].map(c => c.mode); },
+  audio,
+  get roles() { return [...ptrs.values()].map(p => p.role); },
+  get polarDeg() { return THREE.MathUtils.radToDeg(new THREE.Spherical().setFromVector3(camera.position).phi); },
+  get azimuthDeg() { return THREE.MathUtils.radToDeg(new THREE.Spherical().setFromVector3(camera.position).theta); },
+  get controlsEnabled() { return controls.enabled; },
+  get stretchSound() { return audio.stretchV ? { rate: audio.stretchV.src.playbackRate.value, gain: audio.stretchV.g.gain.value, freq: audio.stretchV.bp && audio.stretchV.bp.frequency.value } : null; },
+  lastHitLocal() { const c = [...contacts.values()][0]; return c ? c.hit.clone() : null; },
+  screenOfLocal(v) { const w = slimeGroup.localToWorld(v.clone()).project(camera); return { x: (w.x + 1) / 2 * innerWidth, y: (1 - w.y) / 2 * innerHeight }; },
+  fragSizes() { return frags.slice(0, FRAG_N).map(f => f.empty ? 0 : f.mesh.geometry.attributes.position.count); },
+};
+}
+</script>
+</body>
+</html>

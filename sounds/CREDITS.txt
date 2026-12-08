@@ -1,0 +1,29 @@
+Glass Apple · Butter Slime — sound credits
+==========================================
+
+지금은 이 폴더에 소리 파일이 없다. 모든 소리는 index.html 안의 Web Audio 합성음으로 난다.
+(합성음은 코드로 직접 만든 것이라 외부 저작물이 아니다.)
+
+파일을 넣는 방법
+1) CC0 이거나 직접 녹음한 파일만 넣는다. 다른 사람의 소리는 쓰지 않는다.
+2) 파일 이름은 아래 이름 중 하나 + 확장자(.mp3 / .ogg / .wav / .m4a)로 한다.
+   glass_crack_01  glass_crack_02   (짧고 날카로운 '쩍')
+   glass_break_01  glass_break_02   (큰 '와장창', 약 1초)
+   glass_tink_01   glass_tink_02   glass_tink_03
+   glass_ting_01
+   press_in_01 ~ press_in_04        (누르는 순간 '쭈')
+   press_out_01 ~ press_out_04      (떼는 순간 '억')
+   squish_loop                      (끊김 없이 반복되는 파일)
+   stretch_long_01 ~ stretch_long_03 (2~3초, 끊김 없이 반복되는 '스으윽')
+   release_01  release_02  release_03
+   squeeze_01  squeeze_02  squeeze_03
+   tap_01  tap_02  tap_03  tap_04
+3) sounds/manifest.json 의 "files" 목록에 파일 이름을 적는다. 예: { "files": ["press_01.mp3", "tap_01.mp3"] }
+   목록에 있는 파일만 불러온다(없는 파일을 찾느라 콘솔에 404 오류가 나지 않게).
+   목록에 없거나 불러오지 못한 소리는 그 소리만 합성음으로 난다.
+4) 폴더 전체를 2MB 이하로 유지한다.
+5) 아래 표에 출처와 라이선스를 적는다.
+
+파일 이름          | 출처 (URL 또는 "직접 녹음") | 만든 사람 | 라이선스 | 날짜
+-------------------|-----------------------------|-----------|----------|------
+(예) press_01.mp3  | 직접 녹음                   |           | CC0      |
